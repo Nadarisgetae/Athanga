@@ -7,3 +7,6 @@ export * from './contracts/catalog.js';
 export * from './contracts/config.js';
 export * from './contracts/control.js';
 export * from './contracts/namespaces.js';
+export * from './helpers/redactor.js';
+export * from './helpers/backoff.js';
+export * from './helpers/tokens.js';

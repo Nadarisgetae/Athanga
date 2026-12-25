@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-25
-Repository state: clean (WP-00 Task 3 done)
+Repository state: clean (WP-00 Task 4 done)
 
 ## Current position
 Current WP: WP-00 · Foundations (shared contracts, helpers, repo, tests, CI)
 Stage: BUILD
-Current task: 4 — Build `Redactor`, `backoff`, and `tokens` helpers
-Next step for the AI: Implement and test pure helpers in `packages/shared/src/helpers/`.
+Current task: 5 — Build `ProcessManager` helper and Windows tree-kill tests
+Next step for the AI: Implement `packages/shared/src/helpers/process.ts` and `process.test.ts`.
 Waiting for the user: nothing
 
 ## Work packages
