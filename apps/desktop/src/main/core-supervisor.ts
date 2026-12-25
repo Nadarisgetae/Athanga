@@ -30,19 +30,28 @@ const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5_000;
 const DEFAULT_BASE_BACKOFF_MS = 500;
 const DEFAULT_MAX_BACKOFF_MS = 4_000;
 
+interface ResolvedOptions {
+  dataDir: string;
+  logsDir: string;
+  maxRestarts: number;
+  restartWindowMs: number;
+  readyTimeoutMs: number;
+  shutdownTimeoutMs: number;
+  baseBackoffMs: number;
+  maxBackoffMs: number;
+  spawnCore: () => CoreProcessHandle;
+  onStatus?: ((status: CoreStatus) => void) | undefined;
+  now: () => number;
+  wait: (ms: number) => Promise<void>;
+}
+
 /**
  * Supervises the Core utility process: sends `paths`, waits for `ready`,
  * restarts with backoff up to `maxRestarts` inside `restartWindowMs`,
  * forwards `folderGrant`, and performs graceful `shutdown` with force-kill fallback.
  */
 export class CoreSupervisor {
-  private readonly options: Required<
-    Omit<CoreSupervisorOptions, 'onStatus' | 'now' | 'wait'>
-  > & {
-    onStatus?: ((status: CoreStatus) => void) | undefined;
-    now: () => number;
-    wait: (ms: number) => Promise<void>;
-  };
+  private readonly options: ResolvedOptions;
 
   private handle: CoreProcessHandle | null = null;
   private status: CoreStatus = { state: 'starting' };

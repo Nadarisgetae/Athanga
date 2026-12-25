@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-01 Task 3 done)
+Repository state: clean (WP-01 Tasks 4-5 done)
 
 ## Current position
 Current WP: WP-01 · M1 Platform shell
 Stage: BUILD
-Current task: 4 — Build throwaway Core stub, Main process, and Preload bridge
-Next step for the AI: Implement `core-stub.ts`, `main/index.ts`, and `preload/index.ts`.
+Current task: 6 — Configure `electron-builder`, `@electron/fuses`, and CI
+Next step for the AI: Add `electron-builder.yml`, `scripts/after-pack.mjs`, and update `.github/workflows/ci.yml`.
 Waiting for the user: nothing
 
 ## Work packages
