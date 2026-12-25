@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-25
-Repository state: clean (WP-00 Task 5 done)
+Repository state: clean (WP-00 Task 6 done)
 
 ## Current position
 Current WP: WP-00 · Foundations (shared contracts, helpers, repo, tests, CI)
 Stage: BUILD
-Current task: 6 — Build `packages/fake-provider` (M27-A)
-Next step for the AI: Implement OpenAI-compatible local SSE test server and tests.
+Current task: 7 — Add Windows GitHub Actions CI and run full verification
+Next step for the AI: Add `.github/workflows/ci.yml`, run format/lint/typecheck/build/test, and complete Stage 6 & 7.
 Waiting for the user: nothing
 
 ## Work packages
