@@ -1,20 +1,20 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-01 Tasks 4-5 done)
+Repository state: clean (WP-01 DONE, 40/40 unit tests + Electron smoke + fuse check passing, tagged `wp-01-done`)
 
 ## Current position
-Current WP: WP-01 · M1 Platform shell
-Stage: BUILD
-Current task: 6 — Configure `electron-builder`, `@electron/fuses`, and CI
-Next step for the AI: Add `electron-builder.yml`, `scripts/after-pack.mjs`, and update `.github/workflows/ci.yml`.
-Waiting for the user: nothing
+Current WP: WP-02 · M2 Core daemon (with control channel)
+Stage: WAITING TO START (WP-01 closed)
+Current task: none
+Next step for the AI: Wait for user permission to merge/push WP-01 and begin Stage 1 (EXPLAIN) for WP-02.
+Waiting for the user: permission to merge/push WP-01 and explain WP-02
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
 |---|---|---|---|---|---|
 | WP-00 | Foundations (M0 + M27-A) | DONE | `wp-00-done` | 2026-12-25 | 28/28 tests pass; merged to `main` and pushed to GitHub. |
-| WP-01 | M1 Platform shell | IN PROGRESS | — | 2026-12-26 | Branch `wp-01-platform-shell`; Electron `45.7.0` installed. |
+| WP-01 | M1 Platform shell | DONE | `wp-01-done` | 2026-12-26 | 40/40 unit tests, real Electron smoke PASS, fuses verified on `Athanga.exe`. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

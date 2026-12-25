@@ -80,7 +80,8 @@ export function resolveAppAssetPath(rootDir: string, requestUrl: string): string
     return null;
   }
 
-  const normalizedRel = decodedPath === '/' || decodedPath === '' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const normalizedRel =
+    decodedPath === '/' || decodedPath === '' ? 'index.html' : decodedPath.replace(/^\/+/, '');
   const resolvedRoot = resolve(rootDir);
   const candidate = resolve(resolvedRoot, normalizedRel);
   const rel = relative(resolvedRoot, candidate);

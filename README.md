@@ -32,13 +32,13 @@ Renderer (React UI, untrusted)      Main (Electron shell, thin)
 
 See [PROGRESS.md](PROGRESS.md) for the live tracker and [DECISIONS.md](DECISIONS.md) for Change Requests and verified dependency choices.
 
-| Phase | Status | Summary |
-|---|---|---|
-| **WP-00 · Foundations** | Done (`wp-00-done`) | Monorepo, shared Zod contracts, `Redactor`, `backoff`, `tokens`, `ProcessManager`, `fake-provider`, Windows CI |
-| **WP-01 · Platform shell** | Next | Electron window, strict security baseline, preload bridge, Core supervisor |
-| WP-02 – WP-35 | Planned | Core RPC, SQLite, Vault, Model Gateway, Chat, Safe Tools, Agents, IDE, Teams, Release |
+| Phase                      | Status              | Summary                                                                                                        |
+| -------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **WP-00 · Foundations**    | Done (`wp-00-done`) | Monorepo, shared Zod contracts, `Redactor`, `backoff`, `tokens`, `ProcessManager`, `fake-provider`, Windows CI |
+| **WP-01 · Platform shell** | Next                | Electron window, strict security baseline, preload bridge, Core supervisor                                     |
+| WP-02 – WP-35              | Planned             | Core RPC, SQLite, Vault, Model Gateway, Chat, Safe Tools, Agents, IDE, Teams, Release                          |
 
-*(Note: In-app licensing / `M24` was removed per `CR-004` — no paywalls or free trials inside the app.)*
+_(Note: In-app licensing / `M24` was removed per `CR-004` — no paywalls or free trials inside the app.)_
 
 ---
 

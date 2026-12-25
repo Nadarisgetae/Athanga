@@ -254,7 +254,9 @@ async function waitForCoreState(target: CoreStatus['state'], timeoutMs = 10_000)
     }
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error(`Timed out waiting for Core state "${target}" (got "${supervisor?.getStatus().state}")`);
+  throw new Error(
+    `Timed out waiting for Core state "${target}" (got "${supervisor?.getStatus().state}")`,
+  );
 }
 
 async function runSmokeChecks(win: BrowserWindow): Promise<void> {
@@ -275,7 +277,11 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
         return res.headers.get('content-security-policy');
       })();
     `);
-    check('csp-header-present', typeof headersProbe === 'string' && headersProbe.includes("script-src 'self'"), String(headersProbe));
+    check(
+      'csp-header-present',
+      typeof headersProbe === 'string' && headersProbe.includes("script-src 'self'"),
+      String(headersProbe),
+    );
 
     const globals = await win.webContents.executeJavaScript(`
       ({
@@ -289,7 +295,14 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     check(
       'minimal-preload-keys',
       JSON.stringify(globals.shellKeys) ===
-        JSON.stringify(['connectCore', 'getCoreStatus', 'onCoreStatus', 'openExternal', 'pickFolder', 'platform']),
+        JSON.stringify([
+          'connectCore',
+          'getCoreStatus',
+          'onCoreStatus',
+          'openExternal',
+          'pickFolder',
+          'platform',
+        ]),
       JSON.stringify(globals.shellKeys),
     );
 

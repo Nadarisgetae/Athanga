@@ -1,9 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import {
-  SHELL_IPC_CHANNELS,
-  type AthangaShell,
-  type CoreStatus,
-} from '../shared/shell-types.js';
+import { SHELL_IPC_CHANNELS, type AthangaShell, type CoreStatus } from '../shared/shell-types.js';
 
 // MessagePorts cannot pass through contextBridge directly, so forward to the page via postMessage.
 ipcRenderer.on(SHELL_IPC_CHANNELS.corePortEvent, (event: IpcRendererEvent) => {
