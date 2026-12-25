@@ -31,7 +31,20 @@
 - **Status:** approved
 
 ## Technology checks
-*(Populated in WP-00 Task 2 after live npm registry verification of exact versions, publish dates <= 2026-12-11, licenses, and `pnpm audit`.)*
+Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
+
+| Package | Pinned version | Release date | License | Windows result | Alternatives considered | Decision and reason |
+|---|---|---|---|---|---|---|
+| `typescript` | `6.0.3` | 2026-04-16 | Apache-2.0 | Pure JS, verified | `typescript@7.1.2` (native Go rewrite, 2026-12-17) | Pin `6.0.3`: >14 days old and matches `typescript-eslint` peer `>=4.8.4 <6.1.0` without dual-compiler hacks. |
+| `zod` | `4.6.7` | 2026-10-12 | MIT | Pure JS, verified | Valibot / manual guards | Keep `zod@4.6.7`: matches Master Plan protocol/schema design. |
+| `vitest` | `5.1.2` | 2026-11-25 | MIT | Verified | Jest / `node:test` | Keep `vitest@5.1.2`: TS-native, fast, matches Master Plan. |
+| `eslint` | `10.16.0` | 2026-11-27 | MIT | Verified | `eslint@9.39.5` (deprecated warning during install), Biome | Pin `10.16.0`: active release, >14 days old (`10.17.0` is on the 14-day edge). |
+| `@eslint/js` | `10.0.1` | 2026-02-06 | MIT | Verified | Inline rules | Pair `10.0.1` with `eslint@10.16.0`. |
+| `typescript-eslint` | `8.75.0` | 2026-12-07 | MIT | Verified | `oxlint` | Pin `8.75.0`: >14 days old (`8.77.0` too recent); supports `eslint@10` and `typescript@6.0.x`. |
+| `prettier` | `3.10.2` | 2026-12-03 | MIT | Verified | Biome | Pin `3.10.2`: >14 days old (`3.10.3` released 2026-12-14). |
+| `eslint-config-prettier` | `10.2.0` | 2026-12-08 | MIT | Verified | Manual rule disables | Pin `10.2.0`: >14 days old; disables conflicting ESLint rules. |
+| `@types/node` | `26.6.12` | 2026-12-10 | MIT | Verified | `@types/node@24.x` | Pin `26.6.12`: matches Node 26 Active LTS in `.nvmrc` and CI. |
+| Turborepo | *(skipped)* | — | — | — | Plain `pnpm` workspaces | Skipped for simplicity (ANDREJ #2); add later if builds get slow. |
 
 ## Suggestions parked for later
 - Consider upgrading local Node.js from `v25.1.0` to **Node 26 LTS** before `WP-03` (`better-sqlite3`) and `WP-21` (`node-pty`).

@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-25
-Repository state: clean (WP-00 Task 1 in progress)
+Repository state: clean (WP-00 Task 2 done)
 
 ## Current position
 Current WP: WP-00 · Foundations (shared contracts, helpers, repo, tests, CI)
 Stage: BUILD
-Current task: 1 — Initialize Git and create tracking docs
-Next step for the AI: Verify exact npm package versions (<= 2026-12-11), scaffold workspace configs, and install dependencies (Task 2).
+Current task: 3 — Build shared contracts in `packages/shared/src/contracts/`
+Next step for the AI: Implement Zod contracts and contract tests in `packages/shared`.
 Waiting for the user: nothing
 
 ## Work packages
