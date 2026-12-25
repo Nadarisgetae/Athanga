@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-01 Task 1 done)
+Repository state: clean (WP-01 Task 2 done)
 
 ## Current position
 Current WP: WP-01 · M1 Platform shell
 Stage: BUILD
-Current task: 2 — Build pure `security.ts` and `window-state.ts` helpers + unit tests
-Next step for the AI: Implement and test pure security & window-bounds helpers in `apps/desktop/src/main/`.
+Current task: 3 — Build `CoreSupervisor` state machine + unit tests
+Next step for the AI: Implement `core-supervisor.ts` and `core-supervisor.test.ts`.
 Waiting for the user: nothing
 
 ## Work packages
