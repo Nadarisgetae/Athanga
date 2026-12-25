@@ -1,19 +1,19 @@
 # PROGRESS
 
 Last updated: 2026-12-25
-Repository state: clean (WP-00 Task 6 done)
+Repository state: clean (WP-00 DONE, all 28 tests passing, tagged `wp-00-done`)
 
 ## Current position
-Current WP: WP-00 · Foundations (shared contracts, helpers, repo, tests, CI)
-Stage: BUILD
-Current task: 7 — Add Windows GitHub Actions CI and run full verification
-Next step for the AI: Add `.github/workflows/ci.yml`, run format/lint/typecheck/build/test, and complete Stage 6 & 7.
-Waiting for the user: nothing
+Current WP: WP-01 · M1 Platform shell (not started yet)
+Stage: WAITING TO START (WP-00 closed)
+Current task: none
+Next step for the AI: Wait for user permission to begin Stage 1 (EXPLAIN) for WP-01 (and whether to merge/push WP-00 to GitHub).
+Waiting for the user: permission to merge/push WP-00 and begin explaining WP-01
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
 |---|---|---|---|---|---|
-| WP-00 | Foundations (M0 + M27-A) | IN PROGRESS | — | 2026-12-25 | Gate 1 & Gate 2 approved; branch `wp-00-foundations` |
+| WP-00 | Foundations (M0 + M27-A) | DONE | `wp-00-done` | 2026-12-25 | 28/28 tests pass; `typecheck`, `lint`, `format:check`, `build`, `audit` clean. GitHub Actions CI file added (not yet pushed). |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

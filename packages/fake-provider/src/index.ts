@@ -2,7 +2,13 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export type FakeProviderMode =
-  | { kind: 'ok'; chunks?: readonly string[]; model?: string; inputTokens?: number; outputTokens?: number }
+  | {
+      kind: 'ok';
+      chunks?: readonly string[];
+      model?: string;
+      inputTokens?: number;
+      outputTokens?: number;
+    }
   | { kind: 'rate_limit_429'; retryAfterSeconds?: number; message?: string }
   | { kind: 'silent' }
   | { kind: 'cut_mid_stream'; partialText?: string }

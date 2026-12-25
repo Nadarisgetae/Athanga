@@ -53,8 +53,7 @@ describe('shared contracts', () => {
   it('validates protocol messages', () => {
     const id = newId();
     expect(
-      protocolMessageSchema.safeParse({ kind: 'hello', protocolVersion: PROTOCOL_VERSION })
-        .success,
+      protocolMessageSchema.safeParse({ kind: 'hello', protocolVersion: PROTOCOL_VERSION }).success,
     ).toBe(true);
     expect(
       protocolMessageSchema.safeParse({
@@ -155,7 +154,7 @@ describe('shared contracts', () => {
     const valid = projectConfigV1Schema.safeParse({
       version: 1,
       models: { priority: { code: 'provider/model' } },
-      scopes: { 'mcp__github': 'off' },
+      scopes: { mcp__github: 'off' },
       limits: { maxParallelRuns: 2 },
     });
     expect(valid.success).toBe(true);
