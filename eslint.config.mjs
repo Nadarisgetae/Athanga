@@ -7,6 +7,8 @@ export default tseslint.config(
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      '**/out/**',
+      '**/release/**',
       '**/coverage/**',
       'DOCS/**',
       'SKILLS FOR CODING/**',

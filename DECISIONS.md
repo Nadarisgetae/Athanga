@@ -46,6 +46,18 @@ Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-1
 | `@types/node` | `26.6.12` | 2026-12-10 | MIT | Verified | `@types/node@24.x` | Pin `26.6.12`: matches Node 26 Active LTS in `.nvmrc` and CI. |
 | Turborepo | *(skipped)* | — | — | — | Plain `pnpm` workspaces | Skipped for simplicity (ANDREJ #2); add later if builds get slow. |
 
+### WP-01 packages (verified `2026-12-26`, cutoff `2026-12-12`)
+| Package | Pinned version | Release date | License | Notes |
+|---|---|---|---|---|
+| `electron` | `45.7.0` | 2026-12-09 | MIT | Stable since 2026-10-20; bundles Node `24.22.0`, Chromium 156, V8 15.6. |
+| `electron-vite` | `6.0.0` | 2026-10-14 | MIT | Multi-entry main/preload/renderer build & HMR (`vite ^8`). |
+| `vite` | `8.4.2` | 2026-12-08 | MIT | Bundler paired with `electron-vite@6`. |
+| `@vitejs/plugin-react` | `6.3.1` | 2026-12-02 | MIT | React JSX / Fast Refresh (`vite ^8`). |
+| `react` / `react-dom` | `19.2.9` | 2026-10-14 | MIT | UI library. |
+| `@types/react` / `@types/react-dom` | `19.3.3` / `19.3.0` | 2026-11-25 / 2026-09-09 | MIT | React types. |
+| `electron-builder` | `26.18.1` | 2026-10-26 | MIT | Dev-only packager. `pnpm audit` reports 25 transitive advisories in `tar`/`minimatch`/`semver` under `app-builder-lib` (0 in runtime deps). Revisit at `WP-33`. |
+| `@electron/fuses` | `2.1.3` | 2026-06-29 | MIT | Release-build Electron security fuses. |
+
 ## Suggestions parked for later
 - Consider upgrading local Node.js from `v25.1.0` to **Node 26 LTS** before `WP-03` (`better-sqlite3`) and `WP-21` (`node-pty`).
 - Consider adding Turborepo only if multi-package build/test times become noticeably slow.
