@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-01 Task 2 done)
+Repository state: clean (WP-01 Task 3 done)
 
 ## Current position
 Current WP: WP-01 · M1 Platform shell
 Stage: BUILD
-Current task: 3 — Build `CoreSupervisor` state machine + unit tests
-Next step for the AI: Implement `core-supervisor.ts` and `core-supervisor.test.ts`.
+Current task: 4 — Build throwaway Core stub, Main process, and Preload bridge
+Next step for the AI: Implement `core-stub.ts`, `main/index.ts`, and `preload/index.ts`.
 Waiting for the user: nothing
 
 ## Work packages
