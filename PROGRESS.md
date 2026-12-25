@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-25
-Repository state: clean (WP-00 Task 2 done)
+Repository state: clean (WP-00 Task 3 done)
 
 ## Current position
 Current WP: WP-00 · Foundations (shared contracts, helpers, repo, tests, CI)
 Stage: BUILD
-Current task: 3 — Build shared contracts in `packages/shared/src/contracts/`
-Next step for the AI: Implement Zod contracts and contract tests in `packages/shared`.
+Current task: 4 — Build `Redactor`, `backoff`, and `tokens` helpers
+Next step for the AI: Implement and test pure helpers in `packages/shared/src/helpers/`.
 Waiting for the user: nothing
 
 ## Work packages

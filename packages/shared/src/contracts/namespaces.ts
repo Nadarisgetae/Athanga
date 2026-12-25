@@ -1,0 +1,31 @@
+/** Single owner for every RPC method namespace (Part 5.3; CR-004 removes `license`). */
+export const METHOD_NAMESPACES = {
+  system: 'M2',
+  settings: 'M3',
+  threads: 'M3',
+  messages: 'M3',
+  chat: 'M20',
+  vault: 'M4',
+  providers: 'M5',
+  gateway: 'M5',
+  context: 'M6',
+  tools: 'M8',
+  mcp: 'M9',
+  plugins: 'M10',
+  scopes: 'M11',
+  permissions: 'M12',
+  approvals: 'M12',
+  env: 'M13',
+  git: 'M13',
+  terminal: 'M14',
+  runtime: 'M15',
+  agents: 'M16',
+  teams: 'M16',
+  manager: 'M17',
+  self: 'M18',
+  files: 'M21',
+  projects: 'M22',
+  diagnostics: 'M26',
+} as const;
+
+export type MethodNamespace = keyof typeof METHOD_NAMESPACES;
