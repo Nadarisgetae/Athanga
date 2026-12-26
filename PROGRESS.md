@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-02 Task 2 done)
+Repository state: clean (WP-02 Task 3 done)
 
 ## Current position
 Current WP: WP-02 · M2 Core daemon (with control channel)
 Stage: BUILD
-Current task: 3 — Build `EventBus` and `TextBatcher`
-Next step for the AI: Implement bounded replay buffer, `REPLAY_GAP`, subscriber detach, and `TextBatcher`.
+Current task: 4 — Build `Router`, `Service`, `ControlChannel`, `SystemService`, and `CoreHost`
+Next step for the AI: Implement core RPC orchestration, control channel client, and unit tests.
 Waiting for the user: nothing
 
 ## Work packages
