@@ -1,21 +1,22 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-02 DONE, 53/53 unit tests + real Electron smoke PASS, tagged `wp-02-done`)
+Repository state: clean (WP-03 Tasks 1-4 done)
 
 ## Current position
-Current WP: WP-03 · M3 Persistence (SQLite + migrations)
-Stage: WAITING TO START (WP-02 closed)
-Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-02 and begin Stage 1 (EXPLAIN) for WP-03.
-Waiting for the user: permission to merge/push WP-02 and explain WP-03
+Current WP: WP-03 · M3 Persistence
+Stage: BUILD
+Current task: 5 — Add plain Threads panel to `App.tsx` and extend Electron smoke check
+Next step for the AI: Wire Threads panel and verify real Electron 45 `node:sqlite` persistence across Core restart.
+Waiting for the user: nothing
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
 |---|---|---|---|---|---|
 | WP-00 | Foundations (M0 + M27-A) | DONE | `wp-00-done` | 2026-12-25 | 28/28 tests pass; merged to `main` and pushed to GitHub. |
-| WP-01 | M1 Platform shell | DONE | `wp-01-done` | 2026-12-26 | 40/40 unit tests, smoke PASS, fuses verified; merged to `main`. |
-| WP-02 | M2 Core daemon | DONE | `wp-02-done` | 2026-12-26 | 53/53 unit tests, real Electron ping/reload/crash smoke PASS; `CR-005` implemented. |
+| WP-01 | M1 Platform shell | DONE | `wp-01-done` | 2026-12-26 | 40/40 unit tests, smoke PASS, fuses verified; merged & pushed. |
+| WP-02 | M2 Core daemon | DONE | `wp-02-done` | 2026-12-26 | 53/53 unit tests, smoke PASS; merged & pushed. |
+| WP-03 | M3 Persistence | IN PROGRESS | — | 2026-12-26 | Branch `wp-03-persistence`; `node:sqlite` verified; 8/8 DB tests pass. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

@@ -1,9 +1,13 @@
 import { Redactor, newId, protocolMessageSchema } from '@athanga/shared';
 import { ControlChannel, type ControlPort } from './control.js';
+import { openDatabase, type OpenedDatabase } from './db/database.js';
+import { runMigrations } from './db/migrations.js';
+import { MessagesRepo, SettingsRepo, ThreadsRepo } from './db/repositories.js';
 import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
 import { Router } from './router.js';
 import type { Service } from './service.js';
+import { PersistenceService } from './services/persistence.js';
 import { SystemService } from './services/system.js';
 import type { Transport } from './transport.js';
 
@@ -27,8 +31,10 @@ export class CoreHost {
   readonly bus: EventBus;
   readonly router: Router;
   readonly systemService: SystemService;
+  readonly persistenceService: PersistenceService;
 
   private logger: Logger;
+  private database: OpenedDatabase | null = null;
   private readonly ownsLogger: boolean;
   private readonly services: Service[] = [];
   private control: ControlChannel | null = null;
@@ -53,6 +59,8 @@ export class CoreHost {
 
     this.systemService = new SystemService(this.coreInstanceId);
     this.registerService(this.systemService);
+    this.persistenceService = new PersistenceService();
+    this.registerService(this.persistenceService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -73,14 +81,37 @@ export class CoreHost {
     this.control = new ControlChannel({
       port,
       handlers: {
-        onPaths: ({ logsDir }) => {
+        onPaths: ({ dataDir, logsDir }) => {
           if (this.ownsLogger) {
             this.logger = new RotatingJsonLogger({
               logsDir,
               redactor: this.redactor,
             });
           }
-          this.logger.info('Core started', { coreInstanceId: this.coreInstanceId });
+          const opened = openDatabase(dataDir);
+          const mig = runMigrations(opened.db, opened.backupsDir);
+          const messages = new MessagesRepo(opened.db);
+          const recovered = messages.recoverInterruptedStreaming();
+          this.database = opened;
+          this.persistenceService.attach(
+            {
+              settings: new SettingsRepo(opened.db),
+              threads: new ThreadsRepo(opened.db, opened.attachmentsDir),
+              messages,
+            },
+            () => {
+              opened.close();
+              if (this.database === opened) {
+                this.database = null;
+              }
+            },
+          );
+          this.logger.info('Core started', {
+            coreInstanceId: this.coreInstanceId,
+            dbFromVersion: mig.fromVersion,
+            dbToVersion: mig.toVersion,
+            recoveredStreamingMessages: recovered,
+          });
           this.control?.sendReady();
         },
         getActiveRunsCount: () => this.systemService.getActiveJobCount(),

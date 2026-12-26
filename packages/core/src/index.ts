@@ -5,4 +5,8 @@ export * from './router.js';
 export * from './control.js';
 export * from './service.js';
 export * from './services/system.js';
+export * from './services/persistence.js';
+export * from './db/database.js';
+export * from './db/migrations.js';
+export * from './db/repositories.js';
 export * from './host.js';
