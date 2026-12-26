@@ -2,14 +2,17 @@ import { Redactor, newId, protocolMessageSchema } from '@athanga/shared';
 import { ControlChannel, type ControlPort } from './control.js';
 import { openDatabase, type OpenedDatabase } from './db/database.js';
 import { runMigrations } from './db/migrations.js';
-import { MessagesRepo, SettingsRepo, ThreadsRepo } from './db/repositories.js';
+import { MessagesRepo, ProviderKeysRepo, SettingsRepo, ThreadsRepo } from './db/repositories.js';
 import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
 import { Router } from './router.js';
 import type { Service } from './service.js';
 import { PersistenceService } from './services/persistence.js';
 import { SystemService } from './services/system.js';
+import { VaultService } from './services/vault.js';
 import type { Transport } from './transport.js';
+import { ControlChannelCipher } from './vault/cipher.js';
+import { VaultStore } from './vault/vault-store.js';
 
 export interface CoreHostOptions {
   readonly logger?: Logger | undefined;
@@ -32,6 +35,7 @@ export class CoreHost {
   readonly router: Router;
   readonly systemService: SystemService;
   readonly persistenceService: PersistenceService;
+  readonly vaultService: VaultService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
@@ -61,6 +65,8 @@ export class CoreHost {
     this.registerService(this.systemService);
     this.persistenceService = new PersistenceService();
     this.registerService(this.persistenceService);
+    this.vaultService = new VaultService();
+    this.registerService(this.vaultService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -106,6 +112,14 @@ export class CoreHost {
               }
             },
           );
+          const control = this.control;
+          const vaultStore = new VaultStore({
+            dataDir,
+            keysRepo: new ProviderKeysRepo(opened.db),
+            redactor: this.redactor,
+            safeStorageCipher: control ? new ControlChannelCipher(control) : null,
+          });
+          this.vaultService.attach(vaultStore);
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,

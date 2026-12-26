@@ -9,6 +9,7 @@ import {
   MessageChannelMain,
   net,
   protocol,
+  safeStorage,
   screen,
   session,
   shell,
@@ -176,6 +177,78 @@ function createCoreSupervisor(): CoreSupervisor {
           if (safeUrl) {
             void shell.openExternal(safeUrl);
           }
+          return;
+        }
+        if (parsed.data.kind === 'encrypt') {
+          const { id, plaintext } = parsed.data;
+          void (async () => {
+            try {
+              const available = await safeStorage.isAsyncEncryptionAvailable();
+              const weakLinux =
+                process.platform === 'linux' &&
+                safeStorage.getSelectedStorageBackend() === 'basic_text';
+              if (!available || weakLinux) {
+                child.postMessage({
+                  kind: 'cryptoResult',
+                  id,
+                  ok: false,
+                  error: 'VAULT_UNAVAILABLE',
+                });
+                return;
+              }
+              const encrypted = await safeStorage.encryptStringAsync(plaintext);
+              child.postMessage({
+                kind: 'cryptoResult',
+                id,
+                ok: true,
+                value: encrypted.toString('base64'),
+              });
+            } catch {
+              child.postMessage({
+                kind: 'cryptoResult',
+                id,
+                ok: false,
+                error: 'VAULT_UNAVAILABLE',
+              });
+            }
+          })();
+          return;
+        }
+        if (parsed.data.kind === 'decrypt') {
+          const { id, ciphertext } = parsed.data;
+          void (async () => {
+            try {
+              const available = await safeStorage.isAsyncEncryptionAvailable();
+              const weakLinux =
+                process.platform === 'linux' &&
+                safeStorage.getSelectedStorageBackend() === 'basic_text';
+              if (!available || weakLinux) {
+                child.postMessage({
+                  kind: 'cryptoResult',
+                  id,
+                  ok: false,
+                  error: 'VAULT_UNAVAILABLE',
+                });
+                return;
+              }
+              const { result } = await safeStorage.decryptStringAsync(
+                Buffer.from(ciphertext, 'base64'),
+              );
+              child.postMessage({
+                kind: 'cryptoResult',
+                id,
+                ok: true,
+                value: result,
+              });
+            } catch {
+              child.postMessage({
+                kind: 'cryptoResult',
+                id,
+                ok: false,
+                error: 'DECRYPT_FAILED',
+              });
+            }
+          })();
         }
       });
 

@@ -338,3 +338,133 @@ export class MessagesRepo {
     return { id, threadId, role, parts, model, status, createdAt: now, updatedAt: now };
   }
 }
+
+export const providerKeyPurposeSchema = z.enum(['chat', 'completion']);
+export type ProviderKeyPurpose = z.infer<typeof providerKeyPurposeSchema>;
+
+export interface ProviderKeyRecord {
+  id: string;
+  providerId: string;
+  label: string;
+  last4: string;
+  purposes: ProviderKeyPurpose[];
+  enabled: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+interface ProviderKeyRow {
+  id: string;
+  provider_id: string;
+  label: string;
+  last4: string;
+  purposes_json: string;
+  enabled: number;
+  sort_order: number;
+  created_at: string;
+}
+
+function mapProviderKey(row: ProviderKeyRow): ProviderKeyRecord {
+  return {
+    id: row.id,
+    providerId: row.provider_id,
+    label: row.label,
+    last4: row.last4,
+    purposes: JSON.parse(row.purposes_json) as ProviderKeyPurpose[],
+    enabled: row.enabled === 1,
+    sortOrder: row.sort_order,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * Metadata-only repository for `provider_keys` (M4).
+ * Encrypted secret blobs live exclusively in `vault.json`.
+ */
+export class ProviderKeysRepo {
+  private readonly db: DatabaseSync;
+
+  constructor(db: DatabaseSync) {
+    this.db = db;
+  }
+
+  /** Ensures a placeholder `providers` row exists until full provider CRUD arrives in WP-05. */
+  ensureProvider(providerId: string): void {
+    const now = nowIso();
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO providers (id, name, format, base_url, enabled, config_json, created_at, updated_at)
+         VALUES (?, ?, 'openai-compatible', '', 1, '{}', ?, ?)`,
+      )
+      .run(providerId, providerId, now, now);
+  }
+
+  insert(input: {
+    id?: string | undefined;
+    providerId: string;
+    label: string;
+    last4: string;
+    purposes: ProviderKeyPurpose[];
+  }): ProviderKeyRecord {
+    const id = input.id ?? newId();
+    const createdAt = nowIso();
+    let sortOrder = 0;
+
+    withTransaction(this.db, () => {
+      this.ensureProvider(input.providerId);
+      const maxRow = this.db
+        .prepare('SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM provider_keys')
+        .get() as { max_order: number } | undefined;
+      sortOrder = Number(maxRow?.max_order ?? -1) + 1;
+
+      this.db
+        .prepare(
+          `INSERT INTO provider_keys (id, provider_id, label, last4, purposes_json, enabled, sort_order, created_at)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+        )
+        .run(
+          id,
+          input.providerId,
+          input.label,
+          input.last4,
+          JSON.stringify(input.purposes),
+          sortOrder,
+          createdAt,
+        );
+    });
+
+    return {
+      id,
+      providerId: input.providerId,
+      label: input.label,
+      last4: input.last4,
+      purposes: [...input.purposes],
+      enabled: true,
+      sortOrder,
+      createdAt,
+    };
+  }
+
+  list(): ProviderKeyRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM provider_keys ORDER BY sort_order ASC, created_at ASC')
+      .all() as unknown as ProviderKeyRow[];
+    return rows.map(mapProviderKey);
+  }
+
+  getById(id: string): ProviderKeyRecord | null {
+    const row = this.db.prepare('SELECT * FROM provider_keys WHERE id = ?').get(id) as
+      | ProviderKeyRow
+      | undefined;
+    return row ? mapProviderKey(row) : null;
+  }
+
+  delete(id: string): boolean {
+    const result = this.db.prepare('DELETE FROM provider_keys WHERE id = ?').run(id);
+    return result.changes > 0;
+  }
+
+  clearAll(): void {
+    this.db.prepare('DELETE FROM provider_keys').run();
+  }
+}
