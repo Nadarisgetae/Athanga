@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -434,6 +434,51 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     )) as string;
     check('system-ping-roundtrip', pingText.includes('Pong: "hello"'), pingText);
 
+    // WP-04: add a fake API key via real Windows DPAPI safeStorage before Core restart.
+    const smokeSecret = 'gsk_smoke_dpapi_secret_5678';
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const setVal = (sel, val) => {
+          const el = document.querySelector(sel);
+          if (!el) return;
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+          setter.call(el, val);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        setVal('input[aria-label="Key provider"]', 'groq');
+        setVal('input[aria-label="Key label"]', 'smoke-key');
+        setVal('input[aria-label="API key"]', ${JSON.stringify(smokeSecret)});
+      })();
+    `);
+    await new Promise((r) => setTimeout(r, 80));
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Save key')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    const vaultUiAfterAdd = (await win.webContents.executeJavaScript(`
+      ({
+        hasRow: Boolean(document.querySelector('[data-vault-label="smoke-key"]')),
+        keyInputEmpty: (document.querySelector('input[aria-label="API key"]')?.value || '') === '',
+        bodyText: document.body.textContent || '',
+      });
+    `)) as { hasRow: boolean; keyInputEmpty: boolean; bodyText: string };
+    check('vault-key-added', vaultUiAfterAdd.hasRow);
+    check('vault-input-cleared', vaultUiAfterAdd.keyInputEmpty);
+    check('vault-secret-not-in-dom', !vaultUiAfterAdd.bodyText.includes(smokeSecret));
+
+    // Confirm plaintext key appears nowhere on disk (vault.json, athanga.db, core.jsonl).
+    const userDataDir = app.getPath('userData');
+    const vaultDisk = readFileSync(join(userDataDir, 'vault.json'), 'utf8');
+    const dbDisk = readFileSync(join(userDataDir, 'athanga.db'), 'latin1');
+    check('vault-secret-not-in-vault-json', !vaultDisk.includes(smokeSecret));
+    check('vault-secret-not-in-sqlite', !dbDisk.includes(smokeSecret));
+    try {
+      const logDisk = readFileSync(join(userDataDir, 'logs', 'core.jsonl'), 'utf8');
+      check('vault-secret-not-in-logs', !logDisk.includes(smokeSecret));
+    } catch {
+      check('vault-secret-not-in-logs', true);
+    }
+
     // WP-03: create a thread before Core restart so persistence is verified across restarts.
     const smokeThreadTitle = `smoke-${Date.now()}`;
     await win.webContents.executeJavaScript(`
@@ -541,6 +586,29 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       afterCrash.notice.includes('CORE_RESTARTED'),
       afterCrash.notice,
     );
+
+    // WP-04: verify saved key persisted across Core restart (DPAPI decryptable, ok), then delete.
+    const vaultAfterRestart = (await win.webContents.executeJavaScript(`
+      document.querySelector('[data-vault-label="smoke-key"]')?.textContent || '';
+    `)) as string;
+    check(
+      'vault-key-persisted-across-restart',
+      vaultAfterRestart.includes('..5678') && vaultAfterRestart.includes('ok'),
+      vaultAfterRestart,
+    );
+    await win.webContents.executeJavaScript(`
+      (() => {
+        window.confirm = () => true;
+        const row = document.querySelector('[data-vault-label="smoke-key"]');
+        const del = row && Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'Delete');
+        del?.click();
+      })();
+    `);
+    await new Promise((r) => setTimeout(r, 250));
+    const vaultDeleted = (await win.webContents.executeJavaScript(
+      `!document.querySelector('[data-vault-label="smoke-key"]')`,
+    )) as boolean;
+    check('vault-key-deleted-cleanly', vaultDeleted);
 
     // WP-03: verify thread persisted across Core restart, then delete cleanly.
     await new Promise((r) => setTimeout(r, 200));

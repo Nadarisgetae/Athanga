@@ -295,7 +295,10 @@ export class VaultStore {
       return plain;
     } catch {
       this.needsReentryIds.add(keyId);
-      throw new CoreError('VAULT_UNAVAILABLE', 'Stored key could not be decrypted; please re-enter it.');
+      throw new CoreError(
+        'VAULT_UNAVAILABLE',
+        'Stored key could not be decrypted; please re-enter it.',
+      );
     }
   }
 

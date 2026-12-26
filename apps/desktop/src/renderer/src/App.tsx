@@ -9,6 +9,24 @@ interface ThreadItem {
   mode: string;
 }
 
+interface VaultStatusInfo {
+  backend: 'safeStorage' | 'password';
+  locked: boolean;
+  needsPasswordSetup: boolean;
+}
+
+interface VaultKeyItem {
+  id: string;
+  provider: string;
+  label: string;
+  last4: string;
+  purposes: Array<'chat' | 'completion'>;
+  enabled: boolean;
+  sortOrder: number;
+  createdAt: string;
+  needsReentry: boolean;
+}
+
 function formatStatus(status: CoreStatus): string {
   switch (status.state) {
     case 'starting':
@@ -42,12 +60,27 @@ export function App() {
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
   const [threads, setThreads] = useState<ThreadItem[]>([]);
   const [newThreadTitle, setNewThreadTitle] = useState('');
+  const [vaultStatus, setVaultStatus] = useState<VaultStatusInfo | null>(null);
+  const [vaultKeys, setVaultKeys] = useState<VaultKeyItem[]>([]);
+  const [keyProvider, setKeyProvider] = useState('groq');
+  const [keyLabel, setKeyLabel] = useState('');
+  const [keySecret, setKeySecret] = useState('');
+  const [purposeChat, setPurposeChat] = useState(true);
+  const [purposeCompletion, setPurposeCompletion] = useState(false);
+  const [vaultPassword, setVaultPassword] = useState('');
 
   const clientRef = useRef<RendererRpcClient | null>(null);
 
   const loadThreads = async (client: RendererRpcClient) => {
     const { result } = await client.request<{ threads: ThreadItem[] }>('threads.list', {});
     setThreads(result.threads);
+  };
+
+  const loadVault = async (client: RendererRpcClient) => {
+    const { result: statusRes } = await client.request<VaultStatusInfo>('vault.status', {});
+    setVaultStatus(statusRes);
+    const { result: listRes } = await client.request<{ keys: VaultKeyItem[] }>('vault.list', {});
+    setVaultKeys(listRes.keys);
   };
 
   useEffect(() => {
@@ -70,6 +103,9 @@ export function App() {
         });
         void loadThreads(client).catch((err) => {
           setNotice(`Threads error: ${JSON.stringify(err)}`);
+        });
+        void loadVault(client).catch((err) => {
+          setNotice(`Vault error: ${JSON.stringify(err)}`);
         });
       },
       onEvent: (event) => {
@@ -234,6 +270,84 @@ export function App() {
     }
   };
 
+  const handleSaveKey = async () => {
+    const client = clientRef.current;
+    const provider = keyProvider.trim();
+    const label = keyLabel.trim();
+    const key = keySecret.trim();
+    if (!client || !provider || !label || !key) {
+      return;
+    }
+    const purposes: Array<'chat' | 'completion'> = [];
+    if (purposeChat) purposes.push('chat');
+    if (purposeCompletion) purposes.push('completion');
+    if (purposes.length === 0) purposes.push('chat');
+
+    try {
+      await client.request('vault.add', { provider, label, key, purposes });
+      setKeyLabel('');
+      await loadVault(client);
+    } catch (err) {
+      setNotice(`Vault add error: ${JSON.stringify(err)}`);
+      await loadVault(client).catch(() => {});
+    } finally {
+      // Never retain the typed key in renderer state (F-40).
+      setKeySecret('');
+    }
+  };
+
+  const handleDeleteKey = async (item: VaultKeyItem) => {
+    const client = clientRef.current;
+    if (!client) {
+      return;
+    }
+    const confirmed = window.confirm(`Delete saved key "${item.provider} / ${item.label}"?`);
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await client.request('vault.delete', { keyId: item.id });
+      await loadVault(client);
+    } catch (err) {
+      setNotice(`Vault delete error: ${JSON.stringify(err)}`);
+    }
+  };
+
+  const handleSetOrUnlockPassword = async () => {
+    const client = clientRef.current;
+    if (!client || !vaultPassword || !vaultStatus) {
+      return;
+    }
+    try {
+      const method = vaultStatus.needsPasswordSetup ? 'vault.setPassword' : 'vault.unlock';
+      await client.request(method, { password: vaultPassword });
+      await loadVault(client);
+    } catch (err) {
+      setNotice(`Vault password error: ${JSON.stringify(err)}`);
+    } finally {
+      setVaultPassword('');
+    }
+  };
+
+  const handleResetVault = async () => {
+    const client = clientRef.current;
+    if (!client) {
+      return;
+    }
+    const confirmed = window.confirm(
+      'Reset vault? All saved API keys will be permanently deleted (chats are kept).',
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await client.request('vault.reset', { confirm: true });
+      await loadVault(client);
+    } catch (err) {
+      setNotice(`Vault reset error: ${JSON.stringify(err)}`);
+    }
+  };
+
   return (
     <main className="page">
       <h1>Athanga</h1>
@@ -279,6 +393,115 @@ export function App() {
 
       {pingReply && <p data-testid="ping-reply">{pingReply}</p>}
       {selectedFolder && <p>Selected folder: {selectedFolder}</p>}
+
+      <h2>Key vault</h2>
+      <p>
+        Backend: <strong>{vaultStatus?.backend ?? '-'}</strong> | Status:{' '}
+        <strong>
+          {vaultStatus
+            ? vaultStatus.locked
+              ? vaultStatus.needsPasswordSetup
+                ? 'password required'
+                : 'locked'
+              : 'ready'
+            : 'loading'}
+        </strong>
+      </p>
+
+      {vaultStatus?.backend === 'password' && vaultStatus.locked && (
+        <div className="actions">
+          <input
+            type="password"
+            value={vaultPassword}
+            onChange={(e) => setVaultPassword(e.target.value)}
+            placeholder={vaultStatus.needsPasswordSetup ? 'Set vault password' : 'Vault password'}
+            aria-label="Vault password"
+          />
+          <button
+            type="button"
+            onClick={() => void handleSetOrUnlockPassword()}
+            disabled={vaultPassword.length === 0}
+          >
+            {vaultStatus.needsPasswordSetup ? 'Set password' : 'Unlock'}
+          </button>
+          {!vaultStatus.needsPasswordSetup && (
+            <button type="button" onClick={() => void handleResetVault()}>
+              Reset vault
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="actions">
+        <input
+          type="text"
+          value={keyProvider}
+          onChange={(e) => setKeyProvider(e.target.value)}
+          placeholder="Provider"
+          aria-label="Key provider"
+        />
+        <input
+          type="text"
+          value={keyLabel}
+          onChange={(e) => setKeyLabel(e.target.value)}
+          placeholder="Label"
+          aria-label="Key label"
+        />
+        <input
+          type="password"
+          value={keySecret}
+          onChange={(e) => setKeySecret(e.target.value)}
+          placeholder="API key"
+          aria-label="API key"
+        />
+        <label>
+          <input
+            type="checkbox"
+            checked={purposeChat}
+            onChange={(e) => setPurposeChat(e.target.checked)}
+          />{' '}
+          chat
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={purposeCompletion}
+            onChange={(e) => setPurposeCompletion(e.target.checked)}
+          />{' '}
+          completion
+        </label>
+        <button
+          type="button"
+          onClick={() => void handleSaveKey()}
+          disabled={
+            !portReady ||
+            Boolean(vaultStatus?.locked) ||
+            keyProvider.trim().length === 0 ||
+            keyLabel.trim().length === 0 ||
+            keySecret.trim().length === 0
+          }
+        >
+          Save key
+        </button>
+      </div>
+
+      <ul className="event-list" data-testid="vault-list">
+        {vaultKeys.length === 0 ? (
+          <li>No keys saved.</li>
+        ) : (
+          vaultKeys.map((item) => (
+            <li key={item.id} data-vault-label={item.label}>
+              <span>
+                {item.provider} · {item.label} · ..{item.last4} · {item.purposes.join(', ')} ·{' '}
+                {item.needsReentry ? 'needs re-entry' : 'ok'}
+              </span>{' '}
+              <button type="button" onClick={() => void handleDeleteKey(item)}>
+                Delete
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
 
       <h2>Threads</h2>
       <div className="actions">

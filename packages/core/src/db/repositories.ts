@@ -454,8 +454,7 @@ export class ProviderKeysRepo {
 
   getById(id: string): ProviderKeyRecord | null {
     const row = this.db.prepare('SELECT * FROM provider_keys WHERE id = ?').get(id) as
-      | ProviderKeyRow
-      | undefined;
+      ProviderKeyRow | undefined;
     return row ? mapProviderKey(row) : null;
   }
 

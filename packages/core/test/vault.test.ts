@@ -133,7 +133,9 @@ describe('VaultStore (safeStorage fake cipher)', () => {
     store2.deleteKey(k1.id);
     expect((await store2.listKeys()).map((k) => k.id)).toEqual([k2.id, k3.id]);
     expect(redactor2.redactString(secret1)).not.toBe('[REDACTED]');
-    expect(JSON.parse(readFileSync(join(dir, 'vault.json'), 'utf8')).entries[k1.id]).toBeUndefined();
+    expect(
+      JSON.parse(readFileSync(join(dir, 'vault.json'), 'utf8')).entries[k1.id],
+    ).toBeUndefined();
 
     db2.close();
   });
