@@ -15,6 +15,7 @@ import {
   utilityProcess,
   type UtilityProcess,
 } from 'electron';
+import { controlMessageSchema } from '@athanga/shared';
 import { z } from 'zod';
 import { SHELL_IPC_CHANNELS, type CoreStatus } from '../shared/shell-types.js';
 import { CoreSupervisor, type CoreProcessHandle } from './core-supervisor.js';
@@ -153,7 +154,7 @@ function createCoreSupervisor(): CoreSupervisor {
   const logsDir = join(dataDir, 'logs');
   mkdirSync(logsDir, { recursive: true });
 
-  const stubEntry = join(import.meta.dirname, 'core-stub.js');
+  const coreEntry = join(import.meta.dirname, 'core-entry.js');
 
   return new CoreSupervisor({
     dataDir,
@@ -161,10 +162,22 @@ function createCoreSupervisor(): CoreSupervisor {
     baseBackoffMs: isSmokeMode ? 100 : 500,
     onStatus: broadcastCoreStatus,
     spawnCore: (): CoreProcessHandle => {
-      const child = utilityProcess.fork(stubEntry, [], {
+      const child = utilityProcess.fork(coreEntry, [], {
         serviceName: 'Athanga Core',
       });
       activeUtility = child;
+      child.on('message', (raw) => {
+        const parsed = controlMessageSchema.safeParse(raw);
+        if (!parsed.success) {
+          return;
+        }
+        if (parsed.data.kind === 'openExternal') {
+          const safeUrl = validateExternalHttpsUrl(parsed.data.url);
+          if (safeUrl) {
+            void shell.openExternal(safeUrl);
+          }
+        }
+      });
 
       return {
         send(msg) {

@@ -8,7 +8,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
-          'core-stub': resolve('src/main/core-stub.ts'),
+          'core-entry': resolve('src/main/core-entry.ts'),
         },
         output: {
           entryFileNames: '[name].js',

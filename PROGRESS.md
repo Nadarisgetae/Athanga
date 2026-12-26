@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-02 Task 4 done)
+Repository state: clean (WP-02 Task 5 done)
 
 ## Current position
 Current WP: WP-02 · M2 Core daemon (with control channel)
 Stage: BUILD
-Current task: 5 — Wire `core-entry.ts` into `apps/desktop` (replacing `core-stub.ts`)
-Next step for the AI: Replace `core-stub.ts` with Electron `utilityProcess` adapter booting `CoreHost`.
+Current task: 6 — Build renderer RPC client and plain black-and-white test screen
+Next step for the AI: Add `rpc-client.ts` with `coreInstanceId`/`afterSeq` replay and update `App.tsx`.
 Waiting for the user: nothing
 
 ## Work packages

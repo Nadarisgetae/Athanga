@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
+    "@athanga/core": "workspace:*",
     "@athanga/shared": "workspace:*",
     "react": "19.2.9",
     "react-dom": "19.2.9"
