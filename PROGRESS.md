@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-02 Task 1 in progress)
+Repository state: clean (WP-02 Task 2 done)
 
 ## Current position
 Current WP: WP-02 · M2 Core daemon (with control channel)
 Stage: BUILD
-Current task: 1 — Apply CR-005 shared contract updates
-Next step for the AI: Verify `@athanga/shared` tests, then scaffold `packages/core` (Task 2).
+Current task: 3 — Build `EventBus` and `TextBatcher`
+Next step for the AI: Implement bounded replay buffer, `REPLAY_GAP`, subscriber detach, and `TextBatcher`.
 Waiting for the user: nothing
 
 ## Work packages
