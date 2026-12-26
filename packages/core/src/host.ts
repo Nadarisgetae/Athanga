@@ -1,0 +1,137 @@
+import { Redactor, newId, protocolMessageSchema } from '@athanga/shared';
+import { ControlChannel, type ControlPort } from './control.js';
+import { EventBus } from './event-bus.js';
+import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
+import { Router } from './router.js';
+import type { Service } from './service.js';
+import { SystemService } from './services/system.js';
+import type { Transport } from './transport.js';
+
+export interface CoreHostOptions {
+  readonly logger?: Logger | undefined;
+  readonly redactor?: Redactor | undefined;
+  readonly validateOutput?: boolean | undefined;
+  readonly maxEventsPerStream?: number | undefined;
+  readonly maxBytesPerStream?: number | undefined;
+  readonly controlPort?: ControlPort | undefined;
+  readonly onShutdownComplete?: (() => void) | undefined;
+}
+
+/**
+ * Main Core daemon coordinator (zero Electron imports).
+ * Owns `coreInstanceId`, `Router`, `EventBus`, `Logger`, `ControlChannel`, and registered services.
+ */
+export class CoreHost {
+  readonly coreInstanceId = newId();
+  readonly redactor: Redactor;
+  readonly bus: EventBus;
+  readonly router: Router;
+  readonly systemService: SystemService;
+
+  private logger: Logger;
+  private readonly ownsLogger: boolean;
+  private readonly services: Service[] = [];
+  private control: ControlChannel | null = null;
+  private readonly onShutdownComplete: (() => void) | undefined;
+  private stopping = false;
+
+  constructor(options: CoreHostOptions = {}) {
+    this.redactor = options.redactor ?? new Redactor();
+    this.ownsLogger = options.logger === undefined;
+    this.logger = options.logger ?? createSilentLogger();
+    this.onShutdownComplete = options.onShutdownComplete;
+
+    this.bus = new EventBus({
+      maxEventsPerStream: options.maxEventsPerStream,
+      maxBytesPerStream: options.maxBytesPerStream,
+    });
+    this.router = new Router({
+      coreInstanceId: this.coreInstanceId,
+      logger: this.logger,
+      validateOutput: options.validateOutput,
+    });
+
+    this.systemService = new SystemService(this.coreInstanceId);
+    this.registerService(this.systemService);
+
+    if (options.controlPort) {
+      this.attachControlPort(options.controlPort);
+    }
+  }
+
+  getControl(): ControlChannel | null {
+    return this.control;
+  }
+
+  registerService(service: Service): void {
+    this.services.push(service);
+    service.register(this.router, this.bus);
+  }
+
+  /** Attaches the private Main <-> Core control port. */
+  attachControlPort(port: ControlPort): ControlChannel {
+    this.control = new ControlChannel({
+      port,
+      handlers: {
+        onPaths: ({ logsDir }) => {
+          if (this.ownsLogger) {
+            this.logger = new RotatingJsonLogger({
+              logsDir,
+              redactor: this.redactor,
+            });
+          }
+          this.logger.info('Core started', { coreInstanceId: this.coreInstanceId });
+          this.control?.sendReady();
+        },
+        getActiveRunsCount: () => this.systemService.getActiveJobCount(),
+        onShutdown: async () => {
+          await this.shutdown();
+        },
+      },
+    });
+    return this.control;
+  }
+
+  /**
+   * Attaches a client transport. Closing the transport drops stream subscribers ONLY —
+   * running background jobs continue unless explicitly cancelled via `cancel(id)`.
+   */
+  attachTransport(transport: Transport): () => void {
+    const offMsg = transport.onMessage((raw) => {
+      const parsed = protocolMessageSchema.safeParse(raw);
+      if (parsed.success && parsed.data.kind === 'cancel') {
+        this.systemService.cancelJob(parsed.data.id);
+      }
+      void this.router.handleMessage(transport, raw);
+    });
+
+    const offClose = transport.onClose(() => {
+      this.bus.detachTransport(transport);
+      offMsg();
+      offClose();
+    });
+
+    return () => {
+      this.bus.detachTransport(transport);
+      offMsg();
+      offClose();
+    };
+  }
+
+  /** Stops services, aborts active requests, flushes logs, and disposes control channel. */
+  async shutdown(): Promise<void> {
+    if (this.stopping) {
+      return;
+    }
+    this.stopping = true;
+    this.logger.info('Core shutting down');
+
+    this.router.abortAll();
+    for (const service of this.services) {
+      await service.stop();
+    }
+    this.control?.dispose();
+    await this.logger.close();
+    this.onShutdownComplete?.();
+  }
+}

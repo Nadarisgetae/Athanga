@@ -1,13 +1,13 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-02 Task 3 done)
+Repository state: clean (WP-02 Task 4 done)
 
 ## Current position
 Current WP: WP-02 · M2 Core daemon (with control channel)
 Stage: BUILD
-Current task: 4 — Build `Router`, `Service`, `ControlChannel`, `SystemService`, and `CoreHost`
-Next step for the AI: Implement core RPC orchestration, control channel client, and unit tests.
+Current task: 5 — Wire `core-entry.ts` into `apps/desktop` (replacing `core-stub.ts`)
+Next step for the AI: Replace `core-stub.ts` with Electron `utilityProcess` adapter booting `CoreHost`.
 Waiting for the user: nothing
 
 ## Work packages
