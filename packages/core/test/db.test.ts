@@ -1,20 +1,9 @@
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId, type ProtocolMessage, type ResponseMessage } from '@athanga/shared';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  backupDatabase,
-  openDatabase,
-  withTransaction,
-} from '../src/db/database.js';
+import { backupDatabase, openDatabase, withTransaction } from '../src/db/database.js';
 import { MIGRATIONS, runMigrations } from '../src/db/migrations.js';
 import { MessagesRepo, SettingsRepo, ThreadsRepo } from '../src/db/repositories.js';
 import { CoreHost } from '../src/host.js';
@@ -110,12 +99,18 @@ describe('SQLite persistence', () => {
       for (let i = 0; i < 4; i += 1) {
         backupDatabase(opened.db, opened.backupsDir, 3, `manual-${i}`);
       }
-      expect(readdirSync(opened.backupsDir).filter((f) => f.endsWith('.db')).length).toBeLessThanOrEqual(3);
+      expect(
+        readdirSync(opened.backupsDir).filter((f) => f.endsWith('.db')).length,
+      ).toBeLessThanOrEqual(3);
 
       // Migrate from v1 -> v2 with a backup.
       const mig2 = runMigrations(opened.db, opened.backupsDir, [
         ...MIGRATIONS,
-        { version: 2, name: 'test-col', sql: 'ALTER TABLE threads ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;' },
+        {
+          version: 2,
+          name: 'test-col',
+          sql: 'ALTER TABLE threads ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;',
+        },
       ]);
       expect(mig2.fromVersion).toBe(1);
       expect(mig2.toVersion).toBe(2);
@@ -133,7 +128,9 @@ describe('SQLite persistence', () => {
     try {
       runMigrations(opened.db, opened.backupsDir);
       opened.db
-        .prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (99, 'future', '2027-01-01T00:00:00.000Z')")
+        .prepare(
+          "INSERT INTO schema_migrations (version, name, applied_at) VALUES (99, 'future', '2027-01-01T00:00:00.000Z')",
+        )
         .run();
 
       expect(() => runMigrations(opened.db, opened.backupsDir)).toThrow(/newer than this app/i);

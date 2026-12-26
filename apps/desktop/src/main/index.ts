@@ -361,6 +361,27 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     )) as string;
     check('system-ping-roundtrip', pingText.includes('Pong: "hello"'), pingText);
 
+    // WP-03: create a thread before Core restart so persistence is verified across restarts.
+    const smokeThreadTitle = `smoke-${Date.now()}`;
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const input = document.querySelector('input[aria-label="New thread title"]');
+        if (!input) return;
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        setter.call(input, ${JSON.stringify(smokeThreadTitle)});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })();
+    `);
+    await new Promise((r) => setTimeout(r, 80));
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Create thread')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 200));
+    const threadCreated = (await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-thread-title="${smokeThreadTitle}"]'))`,
+    )) as boolean;
+    check('thread-created', threadCreated);
+
     // WP-02: reload mid-countdown -> same coreInstanceId, no missing/duplicate events.
     const coreIdBeforeReload = (await win.webContents.executeJavaScript(
       `document.querySelector('[data-testid="core-id"]')?.textContent || ''`,
@@ -447,6 +468,27 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       afterCrash.notice.includes('CORE_RESTARTED'),
       afterCrash.notice,
     );
+
+    // WP-03: verify thread persisted across Core restart, then delete cleanly.
+    await new Promise((r) => setTimeout(r, 200));
+    const persisted = (await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-thread-title="${smokeThreadTitle}"]'))`,
+    )) as boolean;
+    check('thread-persisted-across-core-restart', persisted);
+
+    await win.webContents.executeJavaScript(`
+      (() => {
+        window.confirm = () => true;
+        const row = document.querySelector('[data-thread-title="${smokeThreadTitle}"]');
+        const del = row && Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'Delete');
+        del?.click();
+      })();
+    `);
+    await new Promise((r) => setTimeout(r, 200));
+    const deleted = (await win.webContents.executeJavaScript(
+      `!document.querySelector('[data-thread-title="${smokeThreadTitle}"]')`,
+    )) as boolean;
+    check('thread-deleted-cleanly', deleted);
   } catch (err) {
     failures.push(`smoke-exception: ${err instanceof Error ? err.message : String(err)}`);
   }

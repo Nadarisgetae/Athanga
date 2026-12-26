@@ -122,9 +122,9 @@ export function runMigrations(
     );
   `);
 
-  const row = db.prepare('SELECT COALESCE(MAX(version), 0) AS current FROM schema_migrations').get() as
-    | { current: number }
-    | undefined;
+  const row = db
+    .prepare('SELECT COALESCE(MAX(version), 0) AS current FROM schema_migrations')
+    .get() as { current: number } | undefined;
   const currentVersion = Number(row?.current ?? 0);
   const maxAppVersion = migrations.reduce((max, m) => Math.max(max, m.version), 0);
 

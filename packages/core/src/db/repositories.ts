@@ -130,8 +130,7 @@ export class SettingsRepo {
 
   get(key: string): unknown | null {
     const row = this.db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as
-      | { value_json: string }
-      | undefined;
+      { value_json: string } | undefined;
     if (!row) {
       return null;
     }
@@ -159,7 +158,11 @@ export class ThreadsRepo {
     this.attachmentsDir = attachmentsDir;
   }
 
-  create(input: { title: string; mode?: ThreadMode | undefined; projectId?: string | null | undefined }): ThreadRecord {
+  create(input: {
+    title: string;
+    mode?: ThreadMode | undefined;
+    projectId?: string | null | undefined;
+  }): ThreadRecord {
     const id = newId();
     const now = nowIso();
     const mode: ThreadMode = input.mode ?? 'chat';
@@ -175,8 +178,7 @@ export class ThreadsRepo {
 
   getById(id: string): ThreadRecord | null {
     const row = this.db.prepare('SELECT * FROM threads WHERE id = ?').get(id) as
-      | ThreadRow
-      | undefined;
+      ThreadRow | undefined;
     return row ? mapThread(row) : null;
   }
 
@@ -188,11 +190,15 @@ export class ThreadsRepo {
         .all() as unknown as ThreadRow[];
     } else if (projectId === null) {
       rows = this.db
-        .prepare('SELECT * FROM threads WHERE project_id IS NULL ORDER BY updated_at DESC, created_at DESC')
+        .prepare(
+          'SELECT * FROM threads WHERE project_id IS NULL ORDER BY updated_at DESC, created_at DESC',
+        )
         .all() as unknown as ThreadRow[];
     } else {
       rows = this.db
-        .prepare('SELECT * FROM threads WHERE project_id = ? ORDER BY updated_at DESC, created_at DESC')
+        .prepare(
+          'SELECT * FROM threads WHERE project_id = ? ORDER BY updated_at DESC, created_at DESC',
+        )
         .all(projectId) as unknown as ThreadRow[];
     }
     return rows.map(mapThread);
@@ -285,7 +291,11 @@ export class MessagesRepo {
     this.updateAssistantParts(messageId, []);
   }
 
-  finalizeMessage(messageId: string, status: Exclude<MessageStatus, 'streaming'>, parts?: MessagePart[]): void {
+  finalizeMessage(
+    messageId: string,
+    status: Exclude<MessageStatus, 'streaming'>,
+    parts?: MessagePart[],
+  ): void {
     const now = nowIso();
     if (parts !== undefined) {
       this.db

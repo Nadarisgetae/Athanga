@@ -3,6 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { CoreStatus } from '../../shared/shell-types.js';
 import { RendererRpcClient } from './rpc-client.js';
 
+interface ThreadItem {
+  id: string;
+  title: string;
+  mode: string;
+}
+
 function formatStatus(status: CoreStatus): string {
   switch (status.state) {
     case 'starting':
@@ -34,8 +40,15 @@ export function App() {
   const [activeCountdownId, setActiveCountdownId] = useState<string | null>(null);
   const [events, setEvents] = useState<EventMessage[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+  const [threads, setThreads] = useState<ThreadItem[]>([]);
+  const [newThreadTitle, setNewThreadTitle] = useState('');
 
   const clientRef = useRef<RendererRpcClient | null>(null);
+
+  const loadThreads = async (client: RendererRpcClient) => {
+    const { result } = await client.request<{ threads: ThreadItem[] }>('threads.list', {});
+    setThreads(result.threads);
+  };
 
   useEffect(() => {
     const shell = window.athangaShell;
@@ -54,6 +67,9 @@ export function App() {
         }
         void client.subscribe('system').catch((err) => {
           setNotice(`Subscribe error: ${JSON.stringify(err)}`);
+        });
+        void loadThreads(client).catch((err) => {
+          setNotice(`Threads error: ${JSON.stringify(err)}`);
         });
       },
       onEvent: (event) => {
@@ -167,6 +183,57 @@ export function App() {
     setSelectedFolder(folder);
   };
 
+  const handleCreateThread = async () => {
+    const client = clientRef.current;
+    const title = newThreadTitle.trim();
+    if (!client || !title) {
+      return;
+    }
+    try {
+      await client.request<ThreadItem>('threads.create', { title });
+      setNewThreadTitle('');
+      await loadThreads(client);
+    } catch (err) {
+      setNotice(`Create thread error: ${JSON.stringify(err)}`);
+    }
+  };
+
+  const handleRenameThread = async (thread: ThreadItem) => {
+    const client = clientRef.current;
+    if (!client) {
+      return;
+    }
+    const next = window.prompt('Rename thread:', thread.title)?.trim();
+    if (!next || next === thread.title) {
+      return;
+    }
+    try {
+      await client.request<ThreadItem>('threads.rename', { id: thread.id, title: next });
+      await loadThreads(client);
+    } catch (err) {
+      setNotice(`Rename thread error: ${JSON.stringify(err)}`);
+    }
+  };
+
+  const handleDeleteThread = async (thread: ThreadItem) => {
+    const client = clientRef.current;
+    if (!client) {
+      return;
+    }
+    const confirmed = window.confirm(
+      `Permanently delete "${thread.title}"? This cannot be undone.`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await client.request('threads.delete', { id: thread.id });
+      await loadThreads(client);
+    } catch (err) {
+      setNotice(`Delete thread error: ${JSON.stringify(err)}`);
+    }
+  };
+
   return (
     <main className="page">
       <h1>Athanga</h1>
@@ -212,6 +279,41 @@ export function App() {
 
       {pingReply && <p data-testid="ping-reply">{pingReply}</p>}
       {selectedFolder && <p>Selected folder: {selectedFolder}</p>}
+
+      <h2>Threads</h2>
+      <div className="actions">
+        <input
+          type="text"
+          value={newThreadTitle}
+          onChange={(e) => setNewThreadTitle(e.target.value)}
+          placeholder="New thread title"
+          aria-label="New thread title"
+        />
+        <button
+          type="button"
+          onClick={() => void handleCreateThread()}
+          disabled={!portReady || newThreadTitle.trim().length === 0}
+        >
+          Create thread
+        </button>
+      </div>
+      <ul className="event-list" data-testid="thread-list">
+        {threads.length === 0 ? (
+          <li>No threads saved.</li>
+        ) : (
+          threads.map((thread) => (
+            <li key={thread.id} data-thread-title={thread.title}>
+              <span>{thread.title}</span>{' '}
+              <button type="button" onClick={() => void handleRenameThread(thread)}>
+                Rename
+              </button>{' '}
+              <button type="button" onClick={() => void handleDeleteThread(thread)}>
+                Delete
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
 
       <h2>Events</h2>
       <ul className="event-list" data-testid="event-list">

@@ -46,7 +46,10 @@ export function backupDatabase(
   mkdirSync(backupsDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const safeLabel = label.replace(/[^a-zA-Z0-9_-]/g, '-');
-  const backupPath = join(backupsDir, `athanga-${safeLabel}-${stamp}-${process.hrtime.bigint()}.db`);
+  const backupPath = join(
+    backupsDir,
+    `athanga-${safeLabel}-${stamp}-${process.hrtime.bigint()}.db`,
+  );
   // Escape single quotes for SQLite string literal (VACUUM INTO takes a literal path).
   const escaped = backupPath.replace(/'/g, "''");
   db.exec(`VACUUM INTO '${escaped}'`);
@@ -66,7 +69,9 @@ export function pruneBackups(backupsDir: string, maxKeep: number = MAX_BACKUPS):
       const fullPath = join(backupsDir, name);
       return { fullPath, mtimeMs: statSync(fullPath).mtimeMs, name };
     })
-    .sort((a, b) => (a.mtimeMs !== b.mtimeMs ? b.mtimeMs - a.mtimeMs : b.name.localeCompare(a.name)));
+    .sort((a, b) =>
+      a.mtimeMs !== b.mtimeMs ? b.mtimeMs - a.mtimeMs : b.name.localeCompare(a.name),
+    );
 
   for (const stale of files.slice(Math.max(0, maxKeep))) {
     try {
@@ -96,9 +101,7 @@ export function openDatabase(dataDir: string): OpenedDatabase {
     db.exec('PRAGMA journal_mode = WAL;');
     db.exec('PRAGMA foreign_keys = ON;');
     db.exec('PRAGMA secure_delete = ON;');
-    const check = db.prepare('PRAGMA quick_check(1)').get() as
-      | { quick_check?: string }
-      | undefined;
+    const check = db.prepare('PRAGMA quick_check(1)').get() as { quick_check?: string } | undefined;
     if (!check || check.quick_check !== 'ok') {
       throw new Error(`Integrity check failed: ${String(check?.quick_check ?? 'unknown')}`);
     }
