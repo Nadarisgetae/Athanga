@@ -151,7 +151,7 @@ export class RotatingJsonLogger implements Logger {
     await mkdir(this.logsDir, { recursive: true });
     const activePath = join(this.logsDir, this.fileName);
 
-    let activeSize = 0;
+    let activeSize: number;
     try {
       activeSize = (await stat(activePath)).size;
     } catch {

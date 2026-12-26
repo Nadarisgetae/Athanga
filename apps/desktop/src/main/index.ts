@@ -272,6 +272,22 @@ async function waitForCoreState(target: CoreStatus['state'], timeoutMs = 10_000)
   );
 }
 
+async function waitForRendererReady(win: BrowserWindow, timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ready = await win.webContents
+      .executeJavaScript(
+        `document.querySelector('[data-testid="port-status"]')?.textContent === 'connected'`,
+      )
+      .catch(() => false);
+    if (ready) {
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('Timed out waiting for renderer port connection');
+}
+
 async function runSmokeChecks(win: BrowserWindow): Promise<void> {
   const failures: string[] = [];
   const check = (name: string, ok: boolean, detail?: string) => {
@@ -282,6 +298,7 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
 
   try {
     await waitForCoreState('ready');
+    await waitForRendererReady(win);
     check('core-initial-ready', true);
 
     const headersProbe = await win.webContents.executeJavaScript(`
@@ -334,13 +351,102 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     win.webContents.removeListener('did-navigate', navListener);
     check('navigation-blocked', navBlocked && win.webContents.getURL().startsWith(APP_ORIGIN));
 
-    // Kill Core stub and confirm automatic restart brings it back to ready.
+    // WP-02: real system.ping round-trip over MessagePort.
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Ping')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 150));
+    const pingText = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="ping-reply"]')?.textContent || ''`,
+    )) as string;
+    check('system-ping-roundtrip', pingText.includes('Pong: "hello"'), pingText);
+
+    // WP-02: reload mid-countdown -> same coreInstanceId, no missing/duplicate events.
+    const coreIdBeforeReload = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="core-id"]')?.textContent || ''`,
+    )) as string;
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Countdown')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 150));
+    const seqBeforeReload = (await win.webContents.executeJavaScript(`
+      (() => {
+        const items = Array.from(document.querySelectorAll('[data-testid="event-list"] li')).map(li => li.textContent || '');
+        const seqs = items.map(t => Number((t.match(/^\\[#(\\d+)\\]/) || [])[1])).filter(n => !Number.isNaN(n));
+        return seqs.length > 0 ? Math.max(...seqs) : 0;
+      })();
+    `)) as number;
+    check('countdown-started-before-reload', seqBeforeReload >= 1, String(seqBeforeReload));
+
+    const reloaded = new Promise<void>((resolve) => {
+      win.webContents.once('did-finish-load', () => resolve());
+    });
+    win.webContents.reload();
+    await reloaded;
+    await waitForRendererReady(win);
+
+    const coreIdAfterReload = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="core-id"]')?.textContent || ''`,
+    )) as string;
+    check(
+      'reload-keeps-core-instance-id',
+      coreIdBeforeReload !== '-' && coreIdBeforeReload === coreIdAfterReload,
+      `${coreIdBeforeReload} vs ${coreIdAfterReload}`,
+    );
+
+    // Wait for countdown to finish (5 * 500ms = 2.5s max).
+    await new Promise((r) => setTimeout(r, 2_800));
+    const replayInfo = (await win.webContents.executeJavaScript(`
+      (() => {
+        const items = Array.from(document.querySelectorAll('[data-testid="event-list"] li')).map(li => li.textContent || '');
+        const seqs = items.map(t => Number((t.match(/^\\[#(\\d+)\\]/) || [])[1])).filter(n => !Number.isNaN(n));
+        return { seqs, items };
+      })();
+    `)) as { seqs: number[]; items: string[] };
+
+    const seqs = replayInfo.seqs;
+    const uniqueCount = new Set(seqs).size;
+    let contiguous = seqs.length > 0 && seqs[0] === seqBeforeReload + 1;
+    for (let i = 1; i < seqs.length; i += 1) {
+      if (seqs[i] !== (seqs[i - 1] ?? 0) + 1) {
+        contiguous = false;
+      }
+    }
+    check(
+      'reload-no-gaps-no-dupes',
+      uniqueCount === seqs.length && contiguous && replayInfo.items.some((t) => t.includes('done')),
+      JSON.stringify({ seqBeforeReload, seqs }),
+    );
+
+    // WP-02: kill Core mid-countdown -> auto-restart with new coreInstanceId and CORE_RESTARTED notice.
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Countdown')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 150));
     supervisor?.killActive();
     await waitForCoreState('restarting', 3_000).catch(() => {
-      // Restart may be fast enough to transition directly back to starting/ready.
+      // Restart may complete quickly.
     });
     await waitForCoreState('ready', 10_000);
-    check('core-restarted-after-kill', true);
+    await waitForRendererReady(win);
+    await new Promise((r) => setTimeout(r, 150));
+
+    const afterCrash = (await win.webContents.executeJavaScript(`
+      ({
+        coreId: document.querySelector('[data-testid="core-id"]')?.textContent || '',
+        notice: document.querySelector('[data-testid="notice"]')?.textContent || '',
+      });
+    `)) as { coreId: string; notice: string };
+    check(
+      'core-restarted-new-instance-id',
+      afterCrash.coreId !== '-' && afterCrash.coreId !== coreIdAfterReload,
+      `${coreIdAfterReload} -> ${afterCrash.coreId}`,
+    );
+    check(
+      'core-restarted-notice-shown',
+      afterCrash.notice.includes('CORE_RESTARTED'),
+      afterCrash.notice,
+    );
   } catch (err) {
     failures.push(`smoke-exception: ${err instanceof Error ? err.message : String(err)}`);
   }

@@ -1,21 +1,21 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-02 Task 5 done)
+Repository state: clean (WP-02 DONE, 53/53 unit tests + real Electron smoke PASS, tagged `wp-02-done`)
 
 ## Current position
-Current WP: WP-02 · M2 Core daemon (with control channel)
-Stage: BUILD
-Current task: 6 — Build renderer RPC client and plain black-and-white test screen
-Next step for the AI: Add `rpc-client.ts` with `coreInstanceId`/`afterSeq` replay and update `App.tsx`.
-Waiting for the user: nothing
+Current WP: WP-03 · M3 Persistence (SQLite + migrations)
+Stage: WAITING TO START (WP-02 closed)
+Current task: none
+Next step for the AI: Wait for user permission to merge/push WP-02 and begin Stage 1 (EXPLAIN) for WP-03.
+Waiting for the user: permission to merge/push WP-02 and explain WP-03
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
 |---|---|---|---|---|---|
 | WP-00 | Foundations (M0 + M27-A) | DONE | `wp-00-done` | 2026-12-25 | 28/28 tests pass; merged to `main` and pushed to GitHub. |
 | WP-01 | M1 Platform shell | DONE | `wp-01-done` | 2026-12-26 | 40/40 unit tests, smoke PASS, fuses verified; merged to `main`. |
-| WP-02 | M2 Core daemon | IN PROGRESS | — | 2026-12-26 | Branch `wp-02-core-daemon`; CR-005 adopted. |
+| WP-02 | M2 Core daemon | DONE | `wp-02-done` | 2026-12-26 | 53/53 unit tests, real Electron ping/reload/crash smoke PASS; `CR-005` implemented. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues
@@ -25,6 +25,7 @@ Waiting for the user: nothing
 | 2 | MINOR | WP-00 | `typescript@7` breaks `typescript-eslint` peer range | RESOLVED | Pin `typescript` `6.0.x` released <= 2026-12-11 |
 | 3 | MINOR | WP-00 | Master Plan table typos (`WP-10` uses DB, `WP-30` lists WP-21 instead of WP-23) | OPEN | Tracked; confirm at those WPs |
 | 4 | MINOR | WP-01 | `pnpm audit`: 25 advisories (21 high, 4 moderate) in dev-only `electron-builder` deps (`tar`, `minimatch`, `semver`); 0 runtime deps | OPEN | Recheck patched `electron-builder` at `WP-33`; do not blindly force major bumps |
+| 5 | MINOR | WP-02 | Windows `git` checkout converts untouched files to CRLF, causing `prettier --check .` to warn on them | OPEN | Fix with `.gitattributes` (`* text=auto eol=lf`) in a small separate change when approved |
 
 ## Decisions log (short; details in DECISIONS.md)
 - CR-001: Product name is `Athanga`.
