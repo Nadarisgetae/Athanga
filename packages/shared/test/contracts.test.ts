@@ -57,6 +57,14 @@ describe('shared contracts', () => {
     ).toBe(true);
     expect(
       protocolMessageSchema.safeParse({
+        kind: 'hello',
+        protocolVersion: PROTOCOL_VERSION,
+        coreInstanceId: id,
+      }).success,
+    ).toBe(true);
+    expect((ERROR_CODES as readonly string[]).includes('REPLAY_GAP')).toBe(true);
+    expect(
+      protocolMessageSchema.safeParse({
         kind: 'request',
         id,
         method: 'system.ping',

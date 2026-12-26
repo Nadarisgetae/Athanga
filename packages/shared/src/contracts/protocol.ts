@@ -7,6 +7,8 @@ export const PROTOCOL_VERSION = 1;
 export const helloMessageSchema = z.strictObject({
   kind: z.literal('hello'),
   protocolVersion: z.number().int().positive(),
+  /** Fresh UUID per Core boot so UI distinguishes reload vs Core restart (CR-005). */
+  coreInstanceId: uuidSchema.optional(),
 });
 
 export const requestMessageSchema = z.strictObject({

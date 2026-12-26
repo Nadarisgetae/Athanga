@@ -30,6 +30,15 @@
 - **Affects:** Removes `WP-31` (`M24`), `license.canRun()`, `LICENSE_INVALID` error code, `license` event stream, `license` RPC namespace, update-period gating in `WP-33`, and payment-provider item in Part 8. Legal docs (`WP-35` / `M28`) simplify accordingly.
 - **Status:** approved
 
+### CR-005 · 2026-12-26
+- **Requested by:** User (architecture review for WP-02)
+- **What:**
+  - Add optional `coreInstanceId` (UUID) on `hello` message schema so the renderer distinguishes a reload (same ID → replay) from a Core restart (new ID → drop `seq`, fail pending calls with `CORE_RESTARTED`).
+  - Add `REPLAY_GAP` to `ERROR_CODES` when `afterSeq` falls behind the count/byte-bounded replay ring buffer.
+- **Why:** Prevents silent event loss on replay and false replays across Core restarts.
+- **Affects:** `packages/shared`, `packages/core`, `apps/desktop` (`WP-02`).
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 
@@ -62,3 +71,5 @@ Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-1
 - Consider upgrading local Node.js from `v25.1.0` to **Node 26 LTS** before `WP-03` (`better-sqlite3`) and `WP-21` (`node-pty`).
 - Consider adding Turborepo only if multi-package build/test times become noticeably slow.
 - `DOCS/ATHANG_MASTER_PLAN.md` still reflects pre-decision wording for CR-001..CR-004; sync it when convenient if desired.
+- **oRPC** (reported stable v1.17.4, v2 in beta as of Dec 2026; not independently re-verified on npm): closer fit than tRPC for Electron `MessagePort` streaming; revisit if our custom Zod RPC router grows significantly.
+- **Pino** (10.4.0, MIT): swappable behind our `Logger` interface if throughput needs grow (main-thread destination avoids worker-thread transports).

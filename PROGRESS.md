@@ -1,20 +1,21 @@
 # PROGRESS
 
 Last updated: 2026-12-26
-Repository state: clean (WP-01 DONE, 40/40 unit tests + Electron smoke + fuse check passing, tagged `wp-01-done`)
+Repository state: clean (WP-02 Task 1 in progress)
 
 ## Current position
 Current WP: WP-02 · M2 Core daemon (with control channel)
-Stage: WAITING TO START (WP-01 closed)
-Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-01 and begin Stage 1 (EXPLAIN) for WP-02.
-Waiting for the user: permission to merge/push WP-01 and explain WP-02
+Stage: BUILD
+Current task: 1 — Apply CR-005 shared contract updates
+Next step for the AI: Verify `@athanga/shared` tests, then scaffold `packages/core` (Task 2).
+Waiting for the user: nothing
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
 |---|---|---|---|---|---|
 | WP-00 | Foundations (M0 + M27-A) | DONE | `wp-00-done` | 2026-12-25 | 28/28 tests pass; merged to `main` and pushed to GitHub. |
-| WP-01 | M1 Platform shell | DONE | `wp-01-done` | 2026-12-26 | 40/40 unit tests, real Electron smoke PASS, fuses verified on `Athanga.exe`. |
+| WP-01 | M1 Platform shell | DONE | `wp-01-done` | 2026-12-26 | 40/40 unit tests, smoke PASS, fuses verified; merged to `main`. |
+| WP-02 | M2 Core daemon | IN PROGRESS | — | 2026-12-26 | Branch `wp-02-core-daemon`; CR-005 adopted. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues
