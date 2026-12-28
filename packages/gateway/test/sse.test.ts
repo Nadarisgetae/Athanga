@@ -3,7 +3,11 @@ import { openAiChatDialect } from '../src/dialects/openai-chat.js';
 import { ProviderHttpError, ProviderTimeoutError, streamSse } from '../src/sse.js';
 import type { ProviderConfig } from '../src/types.js';
 
-function makeResponse(chunks: string[], headers: Record<string, string> = {}, status = 200): Response {
+function makeResponse(
+  chunks: string[],
+  headers: Record<string, string> = {},
+  status = 200,
+): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -42,10 +46,7 @@ describe('streamSse', () => {
     }
 
     expect(capturedRemaining).toBe(42);
-    expect(events).toEqual([
-      { event: 'message', data: 'line1\nline2' },
-      { data: '[DONE]' },
-    ]);
+    expect(events).toEqual([{ event: 'message', data: 'line1\nline2' }, { data: '[DONE]' }]);
   });
 
   it('throws ProviderHttpError with Retry-After on 429', async () => {
@@ -170,7 +171,9 @@ describe('openai-chat dialect', () => {
     );
 
     const parsed = JSON.parse(req.body) as {
-      messages: Array<{ tool_calls?: Array<{ extra_content?: { google?: { thought_signature?: string } } }> }>;
+      messages: Array<{
+        tool_calls?: Array<{ extra_content?: { google?: { thought_signature?: string } } }>;
+      }>;
     };
     expect(parsed.messages[0]?.tool_calls?.[0]?.extra_content?.google?.thought_signature).toBe(
       'SIG_XYZ',

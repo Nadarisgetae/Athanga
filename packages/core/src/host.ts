@@ -1,12 +1,21 @@
+import { ModelGateway } from '@athanga/gateway';
 import { Redactor, newId, protocolMessageSchema } from '@athanga/shared';
 import { ControlChannel, type ControlPort } from './control.js';
 import { openDatabase, type OpenedDatabase } from './db/database.js';
 import { runMigrations } from './db/migrations.js';
-import { MessagesRepo, ProviderKeysRepo, SettingsRepo, ThreadsRepo } from './db/repositories.js';
+import {
+  MessagesRepo,
+  ProviderKeysRepo,
+  ProvidersRepo,
+  SettingsRepo,
+  ThreadsRepo,
+  UsageRepo,
+} from './db/repositories.js';
 import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
 import { Router } from './router.js';
 import type { Service } from './service.js';
+import { GatewayService } from './services/gateway.js';
 import { PersistenceService } from './services/persistence.js';
 import { SystemService } from './services/system.js';
 import { VaultService } from './services/vault.js';
@@ -20,6 +29,7 @@ export interface CoreHostOptions {
   readonly validateOutput?: boolean | undefined;
   readonly maxEventsPerStream?: number | undefined;
   readonly maxBytesPerStream?: number | undefined;
+  readonly allowLoopbackProvidersForTests?: boolean | undefined;
   readonly controlPort?: ControlPort | undefined;
   readonly onShutdownComplete?: (() => void) | undefined;
 }
@@ -36,9 +46,11 @@ export class CoreHost {
   readonly systemService: SystemService;
   readonly persistenceService: PersistenceService;
   readonly vaultService: VaultService;
+  readonly gatewayService: GatewayService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
+  private readonly allowLoopbackProvidersForTests: boolean;
   private readonly ownsLogger: boolean;
   private readonly services: Service[] = [];
   private control: ControlChannel | null = null;
@@ -49,6 +61,7 @@ export class CoreHost {
     this.redactor = options.redactor ?? new Redactor();
     this.ownsLogger = options.logger === undefined;
     this.logger = options.logger ?? createSilentLogger();
+    this.allowLoopbackProvidersForTests = options.allowLoopbackProvidersForTests ?? false;
     this.onShutdownComplete = options.onShutdownComplete;
 
     this.bus = new EventBus({
@@ -67,6 +80,8 @@ export class CoreHost {
     this.registerService(this.persistenceService);
     this.vaultService = new VaultService();
     this.registerService(this.vaultService);
+    this.gatewayService = new GatewayService();
+    this.registerService(this.gatewayService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -113,13 +128,43 @@ export class CoreHost {
             },
           );
           const control = this.control;
+          const keysRepo = new ProviderKeysRepo(opened.db);
+          const providersRepo = new ProvidersRepo(opened.db);
+          const usageRepo = new UsageRepo(opened.db);
           const vaultStore = new VaultStore({
             dataDir,
-            keysRepo: new ProviderKeysRepo(opened.db),
+            keysRepo,
             redactor: this.redactor,
             safeStorageCipher: control ? new ControlChannelCipher(control) : null,
           });
           this.vaultService.attach(vaultStore);
+          const gateway = new ModelGateway({
+            allowLoopbackForTests: this.allowLoopbackProvidersForTests,
+            listKeys: () =>
+              keysRepo.list().map((k) => ({
+                id: k.id,
+                providerId: k.providerId,
+                label: k.label,
+                last4: k.last4,
+                purposes: k.purposes,
+                enabled: k.enabled,
+                sortOrder: k.sortOrder,
+              })),
+            getSecret: (keyId) => vaultStore.getSecret(keyId),
+            getProvider: (id) => this.gatewayService.resolveProvider(id),
+            listProviders: () => this.gatewayService.resolveAllProviders(),
+            recordUsage: (entry) => {
+              usageRepo.record(entry);
+            },
+            getUsageSince: (sinceIso) => usageRepo.summarizeByKeySince(sinceIso),
+          });
+          this.gatewayService.attach({
+            gateway,
+            providersRepo,
+            vaultStore,
+            redactor: this.redactor,
+            allowLoopbackForTests: this.allowLoopbackProvidersForTests,
+          });
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,

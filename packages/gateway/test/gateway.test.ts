@@ -161,7 +161,10 @@ describe('ModelGateway', () => {
     const events = await collect(
       gw.chat({
         task: 'fast',
-        build: (m) => ({ model: m.model, messages: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }] }),
+        build: (m) => ({
+          model: m.model,
+          messages: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
+        }),
       }),
     );
 
@@ -192,7 +195,10 @@ describe('ModelGateway', () => {
     const events = await collect(
       gw.chat({
         task: 'fast',
-        build: (m) => ({ model: m.model, messages: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }] }),
+        build: (m) => ({
+          model: m.model,
+          messages: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
+        }),
       }),
     );
 
@@ -230,7 +236,10 @@ describe('ModelGateway', () => {
     await collect(
       gw.chat({
         task: 'fast',
-        build: (m) => ({ model: m.model, messages: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }] }),
+        build: (m) => ({
+          model: m.model,
+          messages: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
+        }),
       }),
     );
 
@@ -277,7 +286,10 @@ describe('ModelGateway', () => {
     const events = await collect(
       gw.chat({
         task: 'plan', // requires 'best' quality -> basic must be skipped
-        build: (m) => ({ model: m.model, messages: [{ role: 'user', parts: [{ type: 'text', text: 'plan' }] }] }),
+        build: (m) => ({
+          model: m.model,
+          messages: [{ role: 'user', parts: [{ type: 'text', text: 'plan' }] }],
+        }),
       }),
     );
 
@@ -319,7 +331,10 @@ describe('ModelGateway', () => {
       gw.chat({
         task: 'code',
         tools: [readTool],
-        build: (m) => ({ model: m.model, messages: [{ role: 'user', parts: [{ type: 'text', text: 'read' }] }] }),
+        build: (m) => ({
+          model: m.model,
+          messages: [{ role: 'user', parts: [{ type: 'text', text: 'read' }] }],
+        }),
       }),
     );
 
@@ -350,7 +365,10 @@ describe('ModelGateway', () => {
       {
         allowLoopbackForTests: true,
         completeTimeoutMs: 500,
-        listKeys: () => [makeKey('kChat', 'fim', 0, ['chat']), makeKey('kFim', 'fim', 1, ['completion'])],
+        listKeys: () => [
+          makeKey('kChat', 'fim', 0, ['chat']),
+          makeKey('kFim', 'fim', 1, ['completion']),
+        ],
         getSecret: async () => 'fake',
         getProvider: (id) => providers.get(id),
         listProviders: () => Array.from(providers.values()),

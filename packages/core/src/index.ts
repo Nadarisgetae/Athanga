@@ -7,6 +7,7 @@ export * from './service.js';
 export * from './services/system.js';
 export * from './services/persistence.js';
 export * from './services/vault.js';
+export * from './services/gateway.js';
 export * from './vault/cipher.js';
 export * from './vault/password-cipher.js';
 export * from './vault/vault-store.js';

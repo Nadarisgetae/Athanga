@@ -230,7 +230,11 @@ export const openAiChatDialect: DialectTranslator = {
         try {
           chunk = JSON.parse(trimmed) as Record<string, unknown>;
         } catch {
-          events.push({ type: 'error', code: 'PROVIDER_UNAVAILABLE', message: 'Malformed SSE JSON' });
+          events.push({
+            type: 'error',
+            code: 'PROVIDER_UNAVAILABLE',
+            message: 'Malformed SSE JSON',
+          });
           return events;
         }
 
@@ -245,8 +249,7 @@ export const openAiChatDialect: DialectTranslator = {
         }
 
         const usage = chunk['usage'] as
-          | { prompt_tokens?: number; completion_tokens?: number }
-          | undefined;
+          { prompt_tokens?: number; completion_tokens?: number } | undefined;
         if (usage && (usage.prompt_tokens !== undefined || usage.completion_tokens !== undefined)) {
           events.push({
             type: 'usage',

@@ -131,7 +131,11 @@ export const anthropicMessagesDialect: DialectTranslator = {
         try {
           chunk = JSON.parse(trimmed) as Record<string, unknown>;
         } catch {
-          events.push({ type: 'error', code: 'PROVIDER_UNAVAILABLE', message: 'Malformed SSE JSON' });
+          events.push({
+            type: 'error',
+            code: 'PROVIDER_UNAVAILABLE',
+            message: 'Malformed SSE JSON',
+          });
           return events;
         }
 
@@ -157,8 +161,7 @@ export const anthropicMessagesDialect: DialectTranslator = {
         if (type === 'content_block_start') {
           const idx = typeof chunk['index'] === 'number' ? chunk['index'] : 0;
           const block = chunk['content_block'] as
-            | { type?: string; id?: string; name?: string }
-            | undefined;
+            { type?: string; id?: string; name?: string } | undefined;
           if (block?.type === 'tool_use') {
             toolBlocks.set(idx, {
               id: block.id ?? `toolu_${idx}`,
@@ -172,8 +175,7 @@ export const anthropicMessagesDialect: DialectTranslator = {
         if (type === 'content_block_delta') {
           const idx = typeof chunk['index'] === 'number' ? chunk['index'] : 0;
           const delta = chunk['delta'] as
-            | { type?: string; text?: string; thinking?: string; partial_json?: string }
-            | undefined;
+            { type?: string; text?: string; thinking?: string; partial_json?: string } | undefined;
           if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
             events.push({ type: 'text', delta: delta.text });
           } else if (delta?.type === 'thinking_delta' && typeof delta.thinking === 'string') {

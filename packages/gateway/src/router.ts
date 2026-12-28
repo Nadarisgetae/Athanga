@@ -83,7 +83,12 @@ function classifyOutcome(err: unknown): {
 } {
   if (err instanceof ProviderHttpError) {
     if (err.status === 401 || err.status === 403) {
-      return { outcome: 'auth_error', reason: `HTTP ${err.status}`, isAuthError: true, isRateLimit: false };
+      return {
+        outcome: 'auth_error',
+        reason: `HTTP ${err.status}`,
+        isAuthError: true,
+        isRateLimit: false,
+      };
     }
     if (err.status === 429) {
       return {
@@ -94,13 +99,28 @@ function classifyOutcome(err: unknown): {
         retryAfterMs: err.rateLimits.retryAfterMs,
       };
     }
-    return { outcome: 'error', reason: `HTTP ${err.status}`, isAuthError: false, isRateLimit: false };
+    return {
+      outcome: 'error',
+      reason: `HTTP ${err.status}`,
+      isAuthError: false,
+      isRateLimit: false,
+    };
   }
   if (err instanceof ProviderTimeoutError) {
-    return { outcome: 'timeout', reason: `${err.phase}_timeout`, isAuthError: false, isRateLimit: false };
+    return {
+      outcome: 'timeout',
+      reason: `${err.phase}_timeout`,
+      isAuthError: false,
+      isRateLimit: false,
+    };
   }
   if (err instanceof StreamInterruptedError) {
-    return { outcome: 'stream_cut', reason: 'stream_interrupted', isAuthError: false, isRateLimit: false };
+    return {
+      outcome: 'stream_cut',
+      reason: 'stream_interrupted',
+      isAuthError: false,
+      isRateLimit: false,
+    };
   }
   return {
     outcome: 'error',
@@ -344,14 +364,28 @@ export class ModelGateway {
           }
         } catch (err) {
           if (options.signal?.aborted) {
-            this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, 'cancelled', attemptStart);
+            this.recordUsageSafe(
+              candidate,
+              inputTokens,
+              outputTokens,
+              attempt,
+              'cancelled',
+              attemptStart,
+            );
             yield { type: 'error', code: 'CANCELLED', message: 'Request cancelled' };
             return;
           }
 
           const info = classifyOutcome(err);
           lastOutcome = info.outcome;
-          this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, info.outcome, attemptStart);
+          this.recordUsageSafe(
+            candidate,
+            inputTokens,
+            outputTokens,
+            attempt,
+            info.outcome,
+            attemptStart,
+          );
 
           if (attempt <= this.retries) {
             const delayMs =
@@ -414,7 +448,14 @@ export class ModelGateway {
             }
           }
           if (!check.ok) {
-            this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, 'tool_invalid', attemptStart);
+            this.recordUsageSafe(
+              candidate,
+              inputTokens,
+              outputTokens,
+              attempt,
+              'tool_invalid',
+              attemptStart,
+            );
             yield { type: 'error', code: 'TOOL_INVALID_INPUT', message: check.error };
             return;
           }
@@ -652,8 +693,8 @@ export class ModelGateway {
 
     const preferredModelId = preferredSpec
       ? preferredSpec.includes('/')
-        ? raw.find((c) => matchesModelSpec(c.model, preferredSpec))?.model.model ??
-          preferredSpec.split('/').slice(1).join('/')
+        ? (raw.find((c) => matchesModelSpec(c.model, preferredSpec))?.model.model ??
+          preferredSpec.split('/').slice(1).join('/'))
         : preferredSpec
       : undefined;
 
@@ -709,7 +750,11 @@ export class ModelGateway {
     key: KeyEntry,
     model: ModelCatalogEntry | undefined,
     used: { requests: number; tokens: number } | undefined,
-  ): { requests: number | null; tokens: number | null; source: 'reported' | 'estimated' | 'unknown' } {
+  ): {
+    requests: number | null;
+    tokens: number | null;
+    source: 'reported' | 'estimated' | 'unknown';
+  } {
     const h = this.health.get(key.id);
     if (h && (h.reportedRequests !== null || h.reportedTokens !== null)) {
       return {
@@ -721,9 +766,13 @@ export class ModelGateway {
     if (model && (model.limits.rpd !== undefined || model.limits.tpd !== undefined)) {
       return {
         requests:
-          model.limits.rpd !== undefined ? Math.max(0, model.limits.rpd - (used?.requests ?? 0)) : null,
+          model.limits.rpd !== undefined
+            ? Math.max(0, model.limits.rpd - (used?.requests ?? 0))
+            : null,
         tokens:
-          model.limits.tpd !== undefined ? Math.max(0, model.limits.tpd - (used?.tokens ?? 0)) : null,
+          model.limits.tpd !== undefined
+            ? Math.max(0, model.limits.tpd - (used?.tokens ?? 0))
+            : null,
         source: 'estimated',
       };
     }

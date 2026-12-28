@@ -1,14 +1,14 @@
 # PROGRESS
 
-Last updated: 2026-12-26
-Repository state: clean (WP-04 DONE — Phase 1 Foundation complete! 66/66 unit tests + real Electron DPAPI smoke PASS, tagged `wp-04-done`)
+Last updated: 2026-12-28
+Repository state: clean (WP-05 DONE, 86/86 tests + Electron smoke + demo-fake.mjs PASS, tagged `wp-05-done`)
 
 ## Current position
-Current WP: WP-05 · M5 Model Gateway (Phase 2: Model Access)
-Stage: WAITING TO START (WP-04 / Phase 1 closed)
+Current WP: WP-06 · M23-A Settings: Keys and Models screens
+Stage: WAITING TO START (WP-05 closed)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-04 and begin Stage 1 (EXPLAIN) for WP-05.
-Waiting for the user: permission to merge/push WP-04 and explain WP-05
+Next step for the AI: Wait for user permission to merge/push WP-05 and begin Stage 1 (EXPLAIN) for WP-06.
+Waiting for the user: permission to merge/push WP-05 and explain WP-06
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -17,7 +17,8 @@ Waiting for the user: permission to merge/push WP-04 and explain WP-05
 | WP-01 | M1 Platform shell | DONE | `wp-01-done` | 2026-12-26 | 40/40 unit tests, smoke PASS, fuses verified; merged & pushed. |
 | WP-02 | M2 Core daemon | DONE | `wp-02-done` | 2026-12-26 | 53/53 unit tests, smoke PASS; merged & pushed. |
 | WP-03 | M3 Persistence | DONE | `wp-03-done` | 2026-12-26 | 61/61 unit tests, smoke PASS; merged & pushed. |
-| WP-04 | M4 Key vault | DONE | `wp-04-done` | 2026-12-26 | 66/66 unit tests, real Windows DPAPI smoke PASS (0 leaks). **Phase 1 complete.** |
+| WP-04 | M4 Key vault | DONE | `wp-04-done` | 2026-12-26 | 66/66 unit tests, real Windows DPAPI smoke PASS; merged & pushed. |
+| WP-05 | M5 Model Gateway | DONE | `wp-05-done` | 2026-12-28 | 86/86 tests, 4 dialects, CR-002/CR-006, demo-fake.mjs & Electron smoke PASS. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

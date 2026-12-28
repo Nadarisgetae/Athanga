@@ -5,8 +5,7 @@ import type { ToolDefinition } from './types.js';
 const ajv = new Ajv({ allErrors: true, strict: false });
 
 export type ToolRepairResult =
-  | { ok: true; input: unknown; repaired: boolean }
-  | { ok: false; error: string };
+  { ok: true; input: unknown; repaired: boolean } | { ok: false; error: string };
 
 /**
  * Parses and validates tool-call JSON arguments against the tool's JSON Schema (F-17).

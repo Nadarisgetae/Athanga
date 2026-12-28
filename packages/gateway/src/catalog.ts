@@ -30,7 +30,9 @@ export function loadDefaultCatalogPath(): string {
 }
 
 /** Reads and Zod-validates a model catalog JSON file from disk. */
-export function loadCatalogFromFile(filePath: string = loadDefaultCatalogPath()): ModelCatalogEntry[] {
+export function loadCatalogFromFile(
+  filePath: string = loadDefaultCatalogPath(),
+): ModelCatalogEntry[] {
   const raw = readFileSync(filePath, 'utf8');
   return catalogArraySchema.parse(JSON.parse(raw));
 }

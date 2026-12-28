@@ -17,5 +17,8 @@
     "@athanga/gateway": "workspace:*",
     "@athanga/shared": "workspace:*",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@athanga/fake-provider": "workspace:*"
   }
 }

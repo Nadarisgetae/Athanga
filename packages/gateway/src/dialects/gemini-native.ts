@@ -132,7 +132,11 @@ export const geminiNativeDialect: DialectTranslator = {
         try {
           chunk = JSON.parse(trimmed) as Record<string, unknown>;
         } catch {
-          events.push({ type: 'error', code: 'PROVIDER_UNAVAILABLE', message: 'Malformed SSE JSON' });
+          events.push({
+            type: 'error',
+            code: 'PROVIDER_UNAVAILABLE',
+            message: 'Malformed SSE JSON',
+          });
           return events;
         }
 
@@ -141,9 +145,7 @@ export const geminiNativeDialect: DialectTranslator = {
           : [];
         const cand = candidates[0];
         if (cand) {
-          const content = cand['content'] as
-            | { parts?: Array<Record<string, unknown>> }
-            | undefined;
+          const content = cand['content'] as { parts?: Array<Record<string, unknown>> } | undefined;
           for (const part of content?.parts ?? []) {
             if (typeof part['text'] === 'string' && part['text'].length > 0) {
               if (part['thought'] === true) {
@@ -171,9 +173,11 @@ export const geminiNativeDialect: DialectTranslator = {
         }
 
         const usage = chunk['usageMetadata'] as
-          | { promptTokenCount?: number; candidatesTokenCount?: number }
-          | undefined;
-        if (usage && (usage.promptTokenCount !== undefined || usage.candidatesTokenCount !== undefined)) {
+          { promptTokenCount?: number; candidatesTokenCount?: number } | undefined;
+        if (
+          usage &&
+          (usage.promptTokenCount !== undefined || usage.candidatesTokenCount !== undefined)
+        ) {
           sawUsage = true;
           events.push({
             type: 'usage',

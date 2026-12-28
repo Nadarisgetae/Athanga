@@ -50,7 +50,9 @@ export const customHttpDialect: DialectTranslator = {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     const authHeader = mapping.authHeaderName ?? provider.authHeaderName ?? 'Authorization';
     const authPrefix =
-      mapping.authPrefix ?? provider.authPrefix ?? (authHeader === 'Authorization' ? 'Bearer ' : '');
+      mapping.authPrefix ??
+      provider.authPrefix ??
+      (authHeader === 'Authorization' ? 'Bearer ' : '');
     headers[authHeader] = `${authPrefix}${apiKey}`;
 
     const body: Record<string, unknown> = {

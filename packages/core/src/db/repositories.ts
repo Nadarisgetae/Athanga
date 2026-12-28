@@ -540,8 +540,7 @@ export class ProvidersRepo {
 
   getById(id: string): ProviderRecord | null {
     const row = this.db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as
-      | ProviderRow
-      | undefined;
+      ProviderRow | undefined;
     return row ? mapProvider(row) : null;
   }
 

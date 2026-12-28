@@ -88,10 +88,7 @@ export interface CustomHttpMapping {
 }
 
 export type BuiltInDialectId =
-  | 'openai-chat'
-  | 'anthropic-messages'
-  | 'gemini-native'
-  | 'custom-http';
+  'openai-chat' | 'anthropic-messages' | 'gemini-native' | 'custom-http';
 
 export type AuthStrategy = 'bearer' | 'x-api-key' | 'x-goog-api-key' | 'custom-header';
 
@@ -212,7 +209,8 @@ export interface GatewayDependencies {
   getProvider: (providerId: string) => ProviderConfig | undefined;
   listProviders: () => ProviderConfig[];
   recordUsage: (entry: UsageEntry) => void;
-  getUsageSince?: ((sinceIso: string) => Array<{ keyId: string; requests: number; tokens: number }>) | undefined;
+  getUsageSince?:
+    ((sinceIso: string) => Array<{ keyId: string; requests: number; tokens: number }>) | undefined;
   priorityModels?: Partial<Record<TaskClass, string>> | undefined;
   allowLoopbackForTests?: boolean | undefined;
   firstByteTimeoutMs?: number | undefined;
