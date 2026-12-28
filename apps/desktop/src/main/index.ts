@@ -424,35 +424,51 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     win.webContents.removeListener('did-navigate', navListener);
     check('navigation-blocked', navBlocked && win.webContents.getURL().startsWith(APP_ORIGIN));
 
-    // WP-02: real system.ping round-trip over MessagePort.
-    await win.webContents.executeJavaScript(
-      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Ping')?.click()`,
-    );
-    await new Promise((r) => setTimeout(r, 150));
-    const pingText = (await win.webContents.executeJavaScript(
-      `document.querySelector('[data-testid="ping-reply"]')?.textContent || ''`,
-    )) as string;
-    check('system-ping-roundtrip', pingText.includes('Pong: "hello"'), pingText);
+    const clickTab = async (label: string) => {
+      await win.webContents.executeJavaScript(
+        `Array.from(document.querySelectorAll('nav button')).find(b => b.textContent?.trim() === ${JSON.stringify(label)})?.click()`,
+      );
+      await new Promise((r) => setTimeout(r, 100));
+    };
 
-    // WP-04: add a fake API key via real Windows DPAPI safeStorage before Core restart.
+    // WP-06: Keys & providers tab (default).
+    await new Promise((r) => setTimeout(r, 150));
+    const initialKeyRows = (await win.webContents.executeJavaScript(
+      `document.querySelectorAll('[data-vault-label]').length`,
+    )) as number;
+    if (initialKeyRows === 0) {
+      const hasGuide = (await win.webContents.executeJavaScript(
+        `Boolean(document.querySelector('[data-testid="first-start-guide"]'))`,
+      )) as boolean;
+      check('first-start-guide-shown', hasGuide);
+    }
+
+    // WP-04/WP-06: add a fake API key via real Windows DPAPI safeStorage before Core restart.
     const smokeSecret = 'gsk_smoke_dpapi_secret_5678';
     await win.webContents.executeJavaScript(`
       (() => {
-        const setVal = (sel, val) => {
+        const setSelect = (sel, val) => {
+          const el = document.querySelector(sel);
+          if (!el) return;
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+          setter.call(el, val);
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        const setInput = (sel, val) => {
           const el = document.querySelector(sel);
           if (!el) return;
           const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
           setter.call(el, val);
           el.dispatchEvent(new Event('input', { bubbles: true }));
         };
-        setVal('input[aria-label="Key provider"]', 'groq');
-        setVal('input[aria-label="Key label"]', 'smoke-key');
-        setVal('input[aria-label="API key"]', ${JSON.stringify(smokeSecret)});
+        setSelect('select[aria-label="Key provider"]', 'groq');
+        setInput('input[aria-label="Key label"]', 'smoke-key');
+        setInput('input[aria-label="API key"]', ${JSON.stringify(smokeSecret)});
       })();
     `);
     await new Promise((r) => setTimeout(r, 80));
     await win.webContents.executeJavaScript(
-      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Save key')?.click()`,
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Add key')?.click()`,
     );
     await new Promise((r) => setTimeout(r, 300));
     const vaultUiAfterAdd = (await win.webContents.executeJavaScript(`
@@ -478,6 +494,92 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     } catch {
       check('vault-secret-not-in-logs', true);
     }
+
+    // WP-06: disable and re-enable the smoke key.
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const row = document.querySelector('[data-vault-label="smoke-key"]');
+        const btn = row && Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'Disable');
+        btn?.click();
+      })();
+    `);
+    await new Promise((r) => setTimeout(r, 250));
+    const rowAfterDisable = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-vault-label="smoke-key"]')?.textContent || ''`,
+    )) as string;
+    check('vault-key-disable-works', rowAfterDisable.includes('disabled'), rowAfterDisable);
+
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const row = document.querySelector('[data-vault-label="smoke-key"]');
+        const btn = row && Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'Enable');
+        btn?.click();
+      })();
+    `);
+    await new Promise((r) => setTimeout(r, 250));
+    const rowAfterEnable = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-vault-label="smoke-key"]')?.textContent || ''`,
+    )) as string;
+    check('vault-key-enable-works', rowAfterEnable.includes('ready'), rowAfterEnable);
+
+    // WP-06: Models tab — all catalog models shown + inline below-floor warning.
+    await clickTab('Models');
+    const planSelectInfo = (await win.webContents.executeJavaScript(`
+      (() => {
+        const sel = document.querySelector('select[aria-label="Priority model for plan"]');
+        if (!sel) return { found: false, hasFree: false };
+        const options = Array.from(sel.querySelectorAll('option')).map(o => o.value);
+        return { found: true, hasFree: options.includes('openrouter/openrouter/free') };
+      })();
+    `)) as { found: boolean; hasFree: boolean };
+    check(
+      'models-tab-shows-all-models',
+      planSelectInfo.found && planSelectInfo.hasFree,
+      JSON.stringify(planSelectInfo),
+    );
+
+    if (planSelectInfo.hasFree) {
+      await win.webContents.executeJavaScript(`
+        (() => {
+          const sel = document.querySelector('select[aria-label="Priority model for plan"]');
+          if (!sel) return;
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+          setter.call(sel, 'openrouter/openrouter/free');
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        })();
+      `);
+      await new Promise((r) => setTimeout(r, 250));
+      const warningText = (await win.webContents.executeJavaScript(
+        `document.querySelector('[data-testid="quality-warning-plan"]')?.textContent || ''`,
+      )) as string;
+      check(
+        'models-below-floor-warning-shown',
+        warningText.includes('Warning:') && warningText.includes('plan'),
+        warningText,
+      );
+      // Reset priority back to Auto so user state stays clean.
+      await win.webContents.executeJavaScript(`
+        (() => {
+          const sel = document.querySelector('select[aria-label="Priority model for plan"]');
+          if (!sel) return;
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+          setter.call(sel, '');
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        })();
+      `);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+
+    // WP-02/WP-03: System test tab.
+    await clickTab('System test');
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Ping')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 150));
+    const pingText = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="ping-reply"]')?.textContent || ''`,
+    )) as string;
+    check('system-ping-roundtrip', pingText.includes('Pong: "hello"'), pingText);
 
     // WP-03: create a thread before Core restart so persistence is verified across restarts.
     const smokeThreadTitle = `smoke-${Date.now()}`;
@@ -523,6 +625,7 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     win.webContents.reload();
     await reloaded;
     await waitForRendererReady(win);
+    await clickTab('System test');
 
     const coreIdAfterReload = (await win.webContents.executeJavaScript(
       `document.querySelector('[data-testid="core-id"]')?.textContent || ''`,
@@ -587,30 +690,7 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       afterCrash.notice,
     );
 
-    // WP-04: verify saved key persisted across Core restart (DPAPI decryptable, ok), then delete.
-    const vaultAfterRestart = (await win.webContents.executeJavaScript(`
-      document.querySelector('[data-vault-label="smoke-key"]')?.textContent || '';
-    `)) as string;
-    check(
-      'vault-key-persisted-across-restart',
-      vaultAfterRestart.includes('..5678') && vaultAfterRestart.includes('ok'),
-      vaultAfterRestart,
-    );
-    await win.webContents.executeJavaScript(`
-      (() => {
-        window.confirm = () => true;
-        const row = document.querySelector('[data-vault-label="smoke-key"]');
-        const del = row && Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'Delete');
-        del?.click();
-      })();
-    `);
-    await new Promise((r) => setTimeout(r, 250));
-    const vaultDeleted = (await win.webContents.executeJavaScript(
-      `!document.querySelector('[data-vault-label="smoke-key"]')`,
-    )) as boolean;
-    check('vault-key-deleted-cleanly', vaultDeleted);
-
-    // WP-03: verify thread persisted across Core restart, then delete cleanly.
+    // WP-03: verify thread persisted across Core restart (already on System test tab), then delete cleanly.
     await new Promise((r) => setTimeout(r, 200));
     const persisted = (await win.webContents.executeJavaScript(
       `Boolean(document.querySelector('[data-thread-title="${smokeThreadTitle}"]'))`,
@@ -630,6 +710,31 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       `!document.querySelector('[data-thread-title="${smokeThreadTitle}"]')`,
     )) as boolean;
     check('thread-deleted-cleanly', deleted);
+
+    // WP-04/WP-06: switch back to Keys & providers, verify saved key persisted (..5678, ready), then delete.
+    await clickTab('Keys & providers');
+    await new Promise((r) => setTimeout(r, 150));
+    const vaultAfterRestart = (await win.webContents.executeJavaScript(`
+      document.querySelector('[data-vault-label="smoke-key"]')?.textContent || '';
+    `)) as string;
+    check(
+      'vault-key-persisted-across-restart',
+      vaultAfterRestart.includes('..5678') && vaultAfterRestart.includes('ready'),
+      vaultAfterRestart,
+    );
+    await win.webContents.executeJavaScript(`
+      (() => {
+        window.confirm = () => true;
+        const row = document.querySelector('[data-vault-label="smoke-key"]');
+        const del = row && Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'Delete');
+        del?.click();
+      })();
+    `);
+    await new Promise((r) => setTimeout(r, 250));
+    const vaultDeleted = (await win.webContents.executeJavaScript(
+      `!document.querySelector('[data-vault-label="smoke-key"]')`,
+    )) as boolean;
+    check('vault-key-deleted-cleanly', vaultDeleted);
   } catch (err) {
     failures.push(`smoke-exception: ${err instanceof Error ? err.message : String(err)}`);
   }

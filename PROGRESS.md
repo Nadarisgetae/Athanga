@@ -1,14 +1,14 @@
 # PROGRESS
 
 Last updated: 2026-12-28
-Repository state: clean (WP-05 DONE, 86/86 tests + Electron smoke + demo-fake.mjs PASS, tagged `wp-05-done`)
+Repository state: clean (WP-06 DONE, 89/89 tests + Electron smoke PASS, tagged `wp-06-done`)
 
 ## Current position
-Current WP: WP-06 · M23-A Settings: Keys and Models screens
-Stage: WAITING TO START (WP-05 closed)
+Current WP: WP-07 · M6-A Context engine core
+Stage: WAITING TO START (WP-06 closed — Phase 2 Model Access complete)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-05 and begin Stage 1 (EXPLAIN) for WP-06.
-Waiting for the user: permission to merge/push WP-05 and explain WP-06
+Next step for the AI: Wait for user permission to merge/push WP-06 (and tag `wp-06-done`), then begin Stage 1 (EXPLAIN) for WP-07.
+Waiting for the user: permission to merge/push WP-06 and explain WP-07
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -18,7 +18,8 @@ Waiting for the user: permission to merge/push WP-05 and explain WP-06
 | WP-02 | M2 Core daemon | DONE | `wp-02-done` | 2026-12-26 | 53/53 unit tests, smoke PASS; merged & pushed. |
 | WP-03 | M3 Persistence | DONE | `wp-03-done` | 2026-12-26 | 61/61 unit tests, smoke PASS; merged & pushed. |
 | WP-04 | M4 Key vault | DONE | `wp-04-done` | 2026-12-26 | 66/66 unit tests, real Windows DPAPI smoke PASS; merged & pushed. |
-| WP-05 | M5 Model Gateway | DONE | `wp-05-done` | 2026-12-28 | 86/86 tests, 4 dialects, CR-002/CR-006, demo-fake.mjs & Electron smoke PASS. |
+| WP-05 | M5 Model Gateway | DONE | `wp-05-done` | 2026-12-28 | 86/86 tests, 4 dialects, CR-002/CR-006, demo-fake.mjs & Electron smoke PASS; merged & pushed. |
+| WP-06 | M23-A Settings: Keys & Models | DONE | `wp-06-done` | 2026-12-28 | 89/89 tests, 3-tab Settings UI, live retry/timeout config, all-models warning, Electron smoke PASS. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues
@@ -35,6 +36,9 @@ Waiting for the user: permission to merge/push WP-05 and explain WP-06
 - CR-002: Keep 3 retries on each failure type (including daily limit) before switching.
 - CR-003: AI-written chat titles enabled.
 - CR-004: No paywalls, no free trial, no in-app licensing (`M24`/`WP-31` removed).
+- CR-005: `coreInstanceId` UUID on `hello`, `REPLAY_GAP`, count+byte bounded EventBus, flush batcher before terminal event, detach on port close.
+- CR-006: `reasoning` delta event, temporary 15-min `auth_paused` on `401` after 3 retries, AWS Bedrock deferred behind `registerDialect()`.
+- CR-007: `vault.setEnabled`, `vault.reorder`, `gateway.getConfig`/`setConfig`, `settings` keys, `System test` tab, no Zustand yet, show all catalog models with below-floor warning.
 
 ## How to resume
 1) Read `DOCS/ATHANG_MASTER_PLAN.md`, `SKILLS FOR CODING/ANDREJ`, and this file.
