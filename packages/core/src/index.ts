@@ -14,4 +14,5 @@ export * from './vault/vault-store.js';
 export * from './db/database.js';
 export * from './db/migrations.js';
 export * from './db/repositories.js';
+export * from './context/index.js';
 export * from './host.js';

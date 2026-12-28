@@ -14,7 +14,7 @@ Forward-only numbered migrations run inside a transaction after an atomic `VACUU
 | `providers` | M5 | M5 | WP-03 |
 | `provider_keys` (metadata only, **no secrets**) | M4 | M4 | WP-03 |
 | `usage` (`key_id`, `attempt`, `outcome`, `latency_ms`) | M5 | M5 | WP-03 |
-| `summaries` | M6 | M6 | WP-07 |
+| `summaries` (`thread_id`-scoped; `run_id` deferred to WP-17) | M6 | M6 | WP-07 |
 | `permission_rules`, `audit_log`, `approvals` | M12 | M12, M17, M18 | WP-09 |
 | `scope_rules` | M11 | M11 | WP-12 |
 | `mcp_servers` | M9 | M9 | WP-13 |
@@ -23,4 +23,4 @@ Forward-only numbered migrations run inside a transaction after an atomic `VACUU
 | `tasks` | M18 | M17, M18 | WP-19 |
 | `board_entries` | M17 | M17 | WP-26 |
 
-**Delete thread cleanup (`DELETE_THREAD_CLEANUP`):** permanently removes `messages` (`ON DELETE CASCADE`) and attachment files strictly inside `<dataDir>/attachments/`. Does **not** remove `runs`.
+**Delete thread cleanup (`DELETE_THREAD_CLEANUP`):** permanently removes `messages` (`ON DELETE CASCADE`), `summaries` (`ON DELETE CASCADE`), and attachment files strictly inside `<dataDir>/attachments/`. Does **not** remove `runs`.

@@ -1,14 +1,14 @@
 # PROGRESS
 
 Last updated: 2026-12-28
-Repository state: clean (WP-06 DONE, 89/89 tests + Electron smoke PASS, tagged `wp-06-done`)
+Repository state: clean (WP-07 DONE, 97/97 tests + demo-context.mjs + Electron smoke PASS, tagged `wp-07-done`)
 
 ## Current position
-Current WP: WP-07 · M6-A Context engine core
-Stage: WAITING TO START (WP-06 closed — Phase 2 Model Access complete)
+Current WP: WP-08 · M20-A Chat mode (text)
+Stage: WAITING TO START (WP-07 closed)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-06 (and tag `wp-06-done`), then begin Stage 1 (EXPLAIN) for WP-07.
-Waiting for the user: permission to merge/push WP-06 and explain WP-07
+Next step for the AI: Wait for user permission to merge/push WP-07 (and tag `wp-07-done`), then begin Stage 1 (EXPLAIN) for WP-08.
+Waiting for the user: permission to merge/push WP-07 and explain WP-08
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -19,7 +19,8 @@ Waiting for the user: permission to merge/push WP-06 and explain WP-07
 | WP-03 | M3 Persistence | DONE | `wp-03-done` | 2026-12-26 | 61/61 unit tests, smoke PASS; merged & pushed. |
 | WP-04 | M4 Key vault | DONE | `wp-04-done` | 2026-12-26 | 66/66 unit tests, real Windows DPAPI smoke PASS; merged & pushed. |
 | WP-05 | M5 Model Gateway | DONE | `wp-05-done` | 2026-12-28 | 86/86 tests, 4 dialects, CR-002/CR-006, demo-fake.mjs & Electron smoke PASS; merged & pushed. |
-| WP-06 | M23-A Settings: Keys & Models | DONE | `wp-06-done` | 2026-12-28 | 89/89 tests, 3-tab Settings UI, live retry/timeout config, all-models warning, Electron smoke PASS. |
+| WP-06 | M23-A Settings: Keys & Models | DONE | `wp-06-done` | 2026-12-28 | 89/89 tests, 3-tab Settings UI, live retry/timeout config, all-models warning, Electron smoke PASS; merged & pushed. |
+| WP-07 | M6-A Context engine core | DONE | `wp-07-done` | 2026-12-28 | 97/97 tests, Migration 2 `summaries`, rolling summary + invalidation, trust gate, caps, deny-list, `CONTEXT_TOO_LARGE` switch, demo & smoke PASS. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

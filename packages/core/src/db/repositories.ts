@@ -59,9 +59,9 @@ export interface MessageRecord {
 
 /**
  * Explicit cleanup checklist when permanently deleting a thread (F-36).
- * Later modules extend this list (e.g., `summaries` in WP-07). Agent `runs` are NOT deleted.
+ * Agent `runs` are NOT deleted.
  */
-export const DELETE_THREAD_CLEANUP = ['messages', 'attachments'] as const;
+export const DELETE_THREAD_CLEANUP = ['messages', 'summaries', 'attachments'] as const;
 
 interface ThreadRow {
   id: string;
@@ -694,5 +694,123 @@ export class UsageRepo {
       .prepare('SELECT * FROM usage ORDER BY created_at DESC LIMIT ?')
       .all(limit) as unknown as UsageRow[];
     return rows.map(mapUsage);
+  }
+}
+
+export interface SummaryRecord {
+  id: string;
+  threadId: string;
+  text: string;
+  coveredCount: number;
+  upToMessageId: string;
+  coveredHash: string;
+  tokenEstimate: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface SummaryRow {
+  id: string;
+  thread_id: string;
+  text: string;
+  covered_count: number;
+  up_to_message_id: string;
+  covered_hash: string;
+  token_estimate: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapSummary(row: SummaryRow): SummaryRecord {
+  return {
+    id: row.id,
+    threadId: row.thread_id,
+    text: row.text,
+    coveredCount: Number(row.covered_count),
+    upToMessageId: row.up_to_message_id,
+    coveredHash: row.covered_hash,
+    tokenEstimate: Number(row.token_estimate),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Internal repository for cached rolling conversation summaries (M6, WP-07). */
+export class SummariesRepo {
+  private readonly db: DatabaseSync;
+
+  constructor(db: DatabaseSync) {
+    this.db = db;
+  }
+
+  getByThread(threadId: string): SummaryRecord | null {
+    const row = this.db.prepare('SELECT * FROM summaries WHERE thread_id = ?').get(threadId) as
+      SummaryRow | undefined;
+    return row ? mapSummary(row) : null;
+  }
+
+  upsert(input: {
+    threadId: string;
+    text: string;
+    coveredCount: number;
+    upToMessageId: string;
+    coveredHash: string;
+    tokenEstimate: number;
+  }): SummaryRecord {
+    const id = newId();
+    const now = nowIso();
+    const tokenEstimate = Math.max(0, Math.floor(input.tokenEstimate));
+    this.db
+      .prepare(
+        `INSERT INTO summaries (id, thread_id, text, covered_count, up_to_message_id, covered_hash, token_estimate, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(thread_id) DO UPDATE SET
+           text = excluded.text,
+           covered_count = excluded.covered_count,
+           up_to_message_id = excluded.up_to_message_id,
+           covered_hash = excluded.covered_hash,
+           token_estimate = excluded.token_estimate,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        id,
+        input.threadId,
+        input.text,
+        Math.max(0, Math.floor(input.coveredCount)),
+        input.upToMessageId,
+        input.coveredHash,
+        tokenEstimate,
+        now,
+        now,
+      );
+    return this.getByThread(input.threadId)!;
+  }
+
+  deleteByThread(threadId: string): boolean {
+    const result = this.db.prepare('DELETE FROM summaries WHERE thread_id = ?').run(threadId);
+    return result.changes > 0;
+  }
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  path: string;
+  trust: 'untrusted' | 'trusted';
+}
+
+/** Read-only lookup used by M6 to check project root & trust status before reading instructions. */
+export class ProjectsLookupRepo {
+  private readonly db: DatabaseSync;
+
+  constructor(db: DatabaseSync) {
+    this.db = db;
+  }
+
+  getById(id: string): ProjectSummary | null {
+    const row = this.db
+      .prepare('SELECT id, name, path, trust FROM projects WHERE id = ?')
+      .get(id) as ProjectSummary | undefined;
+    return row ?? null;
   }
 }

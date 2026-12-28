@@ -96,6 +96,25 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_usage_created_at ON usage(created_at);
     `,
   },
+  {
+    version: 2,
+    name: 'summaries-table',
+    sql: `
+      -- Rolling conversation summaries owned by M6 (WP-07).
+      -- Nullable run_id is deferred until WP-17 when the runs table exists.
+      CREATE TABLE summaries (
+        id TEXT PRIMARY KEY,
+        thread_id TEXT NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        covered_count INTEGER NOT NULL CHECK (covered_count >= 0),
+        up_to_message_id TEXT NOT NULL,
+        covered_hash TEXT NOT NULL,
+        token_estimate INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {

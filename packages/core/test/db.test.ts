@@ -5,7 +5,13 @@ import { newId, type ProtocolMessage, type ResponseMessage } from '@athanga/shar
 import { afterEach, describe, expect, it } from 'vitest';
 import { backupDatabase, openDatabase, withTransaction } from '../src/db/database.js';
 import { MIGRATIONS, runMigrations } from '../src/db/migrations.js';
-import { MessagesRepo, SettingsRepo, ThreadsRepo } from '../src/db/repositories.js';
+import {
+  DELETE_THREAD_CLEANUP,
+  MessagesRepo,
+  SettingsRepo,
+  SummariesRepo,
+  ThreadsRepo,
+} from '../src/db/repositories.js';
 import { CoreHost } from '../src/host.js';
 import { createMemoryTransportPair } from '../src/transport.js';
 
@@ -62,7 +68,7 @@ describe('SQLite persistence', () => {
 
       const mig = runMigrations(opened.db, opened.backupsDir);
       expect(mig.fromVersion).toBe(0);
-      expect(mig.toVersion).toBe(1);
+      expect(mig.toVersion).toBe(2);
 
       const tables = (
         opened.db
@@ -79,6 +85,7 @@ describe('SQLite persistence', () => {
         'providers',
         'provider_keys',
         'usage',
+        'summaries',
       ]) {
         expect(tables).toContain(expected);
       }
@@ -103,19 +110,19 @@ describe('SQLite persistence', () => {
         readdirSync(opened.backupsDir).filter((f) => f.endsWith('.db')).length,
       ).toBeLessThanOrEqual(3);
 
-      // Migrate from v1 -> v2 with a backup.
-      const mig2 = runMigrations(opened.db, opened.backupsDir, [
+      // Migrate from v2 -> v3 with a backup.
+      const mig3 = runMigrations(opened.db, opened.backupsDir, [
         ...MIGRATIONS,
         {
-          version: 2,
+          version: 3,
           name: 'test-col',
           sql: 'ALTER TABLE threads ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;',
         },
       ]);
-      expect(mig2.fromVersion).toBe(1);
-      expect(mig2.toVersion).toBe(2);
-      expect(mig2.backupPath).not.toBeNull();
-      expect(existsSync(mig2.backupPath ?? '')).toBe(true);
+      expect(mig3.fromVersion).toBe(2);
+      expect(mig3.toVersion).toBe(3);
+      expect(mig3.backupPath).not.toBeNull();
+      expect(existsSync(mig3.backupPath ?? '')).toBe(true);
       expect(settings.get('theme')).toBe('bw');
     } finally {
       opened.close();
@@ -199,14 +206,25 @@ describe('SQLite persistence', () => {
       writeFileSync(outsideFile, 'must-stay');
 
       const thread = threads.create({ title: 'To delete' });
+      const summaries = new SummariesRepo(opened.db);
       msgs.appendUserMessage(thread.id, [
         { type: 'image', path: 'img-1.png', mimeType: 'image/png' },
         { type: 'image', path: '../keep-me.txt', mimeType: 'text/plain' },
       ]);
+      summaries.upsert({
+        threadId: thread.id,
+        text: 'Summary text',
+        coveredCount: 1,
+        upToMessageId: 'msg-1',
+        coveredHash: 'abc',
+        tokenEstimate: 3,
+      });
 
+      expect(DELETE_THREAD_CLEANUP).toContain('summaries');
       threads.delete(thread.id);
       expect(threads.list()).toHaveLength(0);
       expect(msgs.listByThread(thread.id)).toHaveLength(0);
+      expect(summaries.getByThread(thread.id)).toBeNull();
       expect(existsSync(safeFile)).toBe(false);
       expect(existsSync(outsideFile)).toBe(true);
     } finally {

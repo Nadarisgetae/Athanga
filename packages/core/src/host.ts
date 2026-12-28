@@ -1,13 +1,18 @@
-import { ModelGateway } from '@athanga/gateway';
+import { ModelGateway, type CanonicalMessage } from '@athanga/gateway';
 import { Redactor, newId, protocolMessageSchema } from '@athanga/shared';
+import { ContextEngine } from './context/engine.js';
+import { ThreadConversationSource } from './context/thread-source.js';
+import type { SummarizeRequest } from './context/types.js';
 import { ControlChannel, type ControlPort } from './control.js';
 import { openDatabase, type OpenedDatabase } from './db/database.js';
 import { runMigrations } from './db/migrations.js';
 import {
   MessagesRepo,
+  ProjectsLookupRepo,
   ProviderKeysRepo,
   ProvidersRepo,
   SettingsRepo,
+  SummariesRepo,
   ThreadsRepo,
   UsageRepo,
 } from './db/repositories.js';
@@ -34,6 +39,32 @@ export interface CoreHostOptions {
   readonly onShutdownComplete?: (() => void) | undefined;
 }
 
+function formatSummarizePrompt(req: SummarizeRequest): CanonicalMessage[] {
+  const lines: string[] = [
+    'Summarize the conversation below concisely. Preserve:',
+    '- Goals',
+    '- Decisions',
+    '- File names',
+    '- Open questions',
+  ];
+  if (req.previousSummary) {
+    lines.push('', 'Previous summary:', req.previousSummary);
+  }
+  lines.push('', 'Messages to fold into the summary:');
+  for (const m of req.messagesToSummarize) {
+    const text = m.parts
+      .map((p) => {
+        if (p.type === 'text') return p.text;
+        if (p.type === 'toolCall') return `[toolCall ${p.name}]`;
+        if (p.type === 'toolResult') return `[toolResult ${p.content.slice(0, 200)}]`;
+        return '[image]';
+      })
+      .join(' ');
+    lines.push(`${m.role}: ${text}`);
+  }
+  return [{ role: 'user', parts: [{ type: 'text', text: lines.join('\n') }] }];
+}
+
 /**
  * Main Core daemon coordinator (zero Electron imports).
  * Owns `coreInstanceId`, `Router`, `EventBus`, `Logger`, `ControlChannel`, and registered services.
@@ -50,6 +81,11 @@ export class CoreHost {
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
+  private contextEngine: ContextEngine | null = null;
+  private threadsRepo: ThreadsRepo | null = null;
+  private messagesRepo: MessagesRepo | null = null;
+  private summariesRepo: SummariesRepo | null = null;
+  private projectsLookupRepo: ProjectsLookupRepo | null = null;
   private readonly allowLoopbackProvidersForTests: boolean;
   private readonly ownsLogger: boolean;
   private readonly services: Service[] = [];
@@ -92,6 +128,28 @@ export class CoreHost {
     return this.control;
   }
 
+  getContextEngine(): ContextEngine | null {
+    return this.contextEngine;
+  }
+
+  createThreadSource(threadId: string): ThreadConversationSource {
+    if (
+      !this.threadsRepo ||
+      !this.messagesRepo ||
+      !this.summariesRepo ||
+      !this.projectsLookupRepo
+    ) {
+      throw new Error('Core database is not initialized');
+    }
+    return new ThreadConversationSource({
+      threadId,
+      threads: this.threadsRepo,
+      messages: this.messagesRepo,
+      summaries: this.summariesRepo,
+      projects: this.projectsLookupRepo,
+    });
+  }
+
   registerService(service: Service): void {
     this.services.push(service);
     service.register(this.router, this.bus);
@@ -111,16 +169,28 @@ export class CoreHost {
           }
           const opened = openDatabase(dataDir);
           const mig = runMigrations(opened.db, opened.backupsDir);
+          const threadsRepo = new ThreadsRepo(opened.db, opened.attachmentsDir);
           const messages = new MessagesRepo(opened.db);
+          const summariesRepo = new SummariesRepo(opened.db);
+          const projectsLookupRepo = new ProjectsLookupRepo(opened.db);
           const recovered = messages.recoverInterruptedStreaming();
           this.database = opened;
+          this.threadsRepo = threadsRepo;
+          this.messagesRepo = messages;
+          this.summariesRepo = summariesRepo;
+          this.projectsLookupRepo = projectsLookupRepo;
           this.persistenceService.attach(
             {
               settings: new SettingsRepo(opened.db),
-              threads: new ThreadsRepo(opened.db, opened.attachmentsDir),
+              threads: threadsRepo,
               messages,
             },
             () => {
+              this.contextEngine = null;
+              this.threadsRepo = null;
+              this.messagesRepo = null;
+              this.summariesRepo = null;
+              this.projectsLookupRepo = null;
               opened.close();
               if (this.database === opened) {
                 this.database = null;
@@ -168,6 +238,30 @@ export class CoreHost {
             vaultStore,
             redactor: this.redactor,
             allowLoopbackForTests: this.allowLoopbackProvidersForTests,
+          });
+          this.contextEngine = new ContextEngine({
+            summarizer: async (req) => {
+              const promptMessages = formatSummarizePrompt(req);
+              let out = '';
+              for await (const ev of gateway.chat({
+                task: 'summarize',
+                signal: req.signal,
+                build: (model) => ({
+                  model: model.model,
+                  messages: promptMessages,
+                  maxOutputTokens: req.maxTokens,
+                }),
+              })) {
+                if (ev.type === 'reset') {
+                  out = '';
+                } else if (ev.type === 'text') {
+                  out += ev.delta;
+                } else if (ev.type === 'error') {
+                  throw new Error(`${ev.code}: ${ev.message}`);
+                }
+              }
+              return out;
+            },
           });
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
