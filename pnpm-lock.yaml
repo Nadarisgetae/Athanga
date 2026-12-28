@@ -104,6 +104,10 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@athanga/fake-provider':
+        specifier: workspace:*
+        version: link:../fake-provider
 
   packages/shared:
     dependencies:

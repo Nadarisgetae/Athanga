@@ -1,0 +1,814 @@
+import { backoffDelayMs } from '@athanga/shared';
+import { ModelCatalog, meetsTaskQuality } from './catalog.js';
+import { createDecoderForProvider, getDialect } from './dialects/index.js';
+import { validateProviderBaseUrl } from './registry.js';
+import {
+  ProviderHttpError,
+  ProviderTimeoutError,
+  StreamInterruptedError,
+  streamSse,
+} from './sse.js';
+import { parseAndValidateToolCall } from './tool-repair.js';
+import type {
+  CanonicalRequest,
+  ChatOptions,
+  CompleteOptions,
+  GatewayDependencies,
+  GatewayEvent,
+  GatewayStatusEntry,
+  KeyEntry,
+  ModelCatalogEntry,
+  ProviderConfig,
+  RateLimitHeaders,
+} from './types.js';
+
+const DEFAULT_FIRST_BYTE_TIMEOUT_MS = 20_000;
+const DEFAULT_STALL_TIMEOUT_MS = 15_000;
+const DEFAULT_MAX_TOTAL_WAIT_MS = 5 * 60_000;
+const DEFAULT_RETRY_BASE_MS = 1_000;
+const DEFAULT_RETRY_MAX_MS = 4_000;
+const DEFAULT_RETRIES = 3;
+const DEFAULT_AUTH_PAUSE_MS = 15 * 60_000;
+const DEFAULT_CIRCUIT_COOLDOWN_MS = 3 * 60_000;
+const DEFAULT_COMPLETE_TIMEOUT_MS = 2_000;
+
+interface Candidate {
+  key: KeyEntry;
+  provider: ProviderConfig;
+  model: ModelCatalogEntry;
+  remainingRequests: number | null;
+  remainingTokens: number | null;
+  limitSource: 'reported' | 'estimated' | 'unknown';
+}
+
+interface KeyHealth {
+  authPausedUntil: number;
+  coolingUntil: number;
+  reportedRequests: number | null;
+  reportedTokens: number | null;
+  reportedAt: number;
+}
+
+function defaultWait(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    const err = new Error('Cancelled');
+    err.name = 'AbortError';
+    return Promise.reject(err);
+  }
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      const err = new Error('Cancelled');
+      err.name = 'AbortError';
+      reject(err);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function matchesModelSpec(entry: ModelCatalogEntry, spec: string): boolean {
+  return entry.model === spec || `${entry.provider}/${entry.model}` === spec;
+}
+
+function classifyOutcome(err: unknown): {
+  outcome: string;
+  reason: string;
+  isAuthError: boolean;
+  isRateLimit: boolean;
+  retryAfterMs?: number | undefined;
+} {
+  if (err instanceof ProviderHttpError) {
+    if (err.status === 401 || err.status === 403) {
+      return { outcome: 'auth_error', reason: `HTTP ${err.status}`, isAuthError: true, isRateLimit: false };
+    }
+    if (err.status === 429) {
+      return {
+        outcome: 'rate_limit',
+        reason: 'HTTP 429',
+        isAuthError: false,
+        isRateLimit: true,
+        retryAfterMs: err.rateLimits.retryAfterMs,
+      };
+    }
+    return { outcome: 'error', reason: `HTTP ${err.status}`, isAuthError: false, isRateLimit: false };
+  }
+  if (err instanceof ProviderTimeoutError) {
+    return { outcome: 'timeout', reason: `${err.phase}_timeout`, isAuthError: false, isRateLimit: false };
+  }
+  if (err instanceof StreamInterruptedError) {
+    return { outcome: 'stream_cut', reason: 'stream_interrupted', isAuthError: false, isRateLimit: false };
+  }
+  return {
+    outcome: 'error',
+    reason: err instanceof Error ? err.message : String(err),
+    isAuthError: false,
+    isRateLimit: false,
+  };
+}
+
+/**
+ * Single gateway talking to all AI providers through the 3-layer Dialect architecture.
+ * Enforces CR-002 (3 retries per failure type including daily limits), temporary `auth_paused`
+ * (never permanently disables keys), mid-stream `reset` restarts, quota-aware failover,
+ * `maxTotalWait`, `jsonrepair` + `ajv` tool-call repair, `usage` logging, and FIM `complete()`.
+ */
+export class ModelGateway {
+  readonly catalog: ModelCatalog;
+  private readonly deps: GatewayDependencies;
+  private readonly health = new Map<string, KeyHealth>();
+
+  private readonly firstByteTimeoutMs: number;
+  private readonly stallTimeoutMs: number;
+  private readonly maxTotalWaitMs: number;
+  private readonly retryBaseMs: number;
+  private readonly retryMaxMs: number;
+  private readonly retries: number;
+  private readonly authPauseMs: number;
+  private readonly circuitCooldownMs: number;
+  private readonly completeTimeoutMs: number;
+  private readonly now: () => number;
+  private readonly fetchImpl: typeof fetch;
+  private readonly waitFn: (ms: number, signal?: AbortSignal) => Promise<void>;
+
+  constructor(deps: GatewayDependencies, catalog: ModelCatalog = new ModelCatalog()) {
+    this.deps = deps;
+    this.catalog = catalog;
+    this.firstByteTimeoutMs = deps.firstByteTimeoutMs ?? DEFAULT_FIRST_BYTE_TIMEOUT_MS;
+    this.stallTimeoutMs = deps.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
+    this.maxTotalWaitMs = deps.maxTotalWaitMs ?? DEFAULT_MAX_TOTAL_WAIT_MS;
+    this.retryBaseMs = deps.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
+    this.retryMaxMs = deps.retryMaxMs ?? DEFAULT_RETRY_MAX_MS;
+    this.retries = deps.retries ?? DEFAULT_RETRIES;
+    this.authPauseMs = deps.authPauseMs ?? DEFAULT_AUTH_PAUSE_MS;
+    this.circuitCooldownMs = deps.circuitCooldownMs ?? DEFAULT_CIRCUIT_COOLDOWN_MS;
+    this.completeTimeoutMs = deps.completeTimeoutMs ?? DEFAULT_COMPLETE_TIMEOUT_MS;
+    this.now = deps.now ?? (() => Date.now());
+    this.fetchImpl = deps.fetchImpl ?? fetch;
+    this.waitFn = deps.waitFn ?? defaultWait;
+  }
+
+  /** Clears temporary `auth_paused` and circuit cooldown for a key (e.g. after successful Test/edit). */
+  clearKeyPause(keyId: string): void {
+    const h = this.health.get(keyId);
+    if (h) {
+      h.authPausedUntil = 0;
+      h.coolingUntil = 0;
+    }
+  }
+
+  /** Returns live per-key state, remaining quota (reported or estimated), and cooldown end (F-09). */
+  status(): GatewayStatusEntry[] {
+    const now = this.now();
+    const usageToday = this.getUsageTodayMap(now);
+    return this.deps.listKeys().map((key) => {
+      const h = this.health.get(key.id);
+      let state: GatewayStatusEntry['state'] = 'ready';
+      let cooldownUntil: string | null = null;
+      if (!key.enabled) {
+        state = 'disabled';
+      } else if (h && h.authPausedUntil > now) {
+        state = 'auth_paused';
+        cooldownUntil = new Date(h.authPausedUntil).toISOString();
+      } else if (h && h.coolingUntil > now) {
+        state = 'cooling';
+        cooldownUntil = new Date(h.coolingUntil).toISOString();
+      }
+
+      const remaining = this.computeRemaining(key, undefined, usageToday.get(key.id));
+      return {
+        keyId: key.id,
+        providerId: key.providerId,
+        label: key.label,
+        last4: key.last4,
+        purposes: key.purposes,
+        state,
+        remainingRequests: remaining.requests,
+        remainingTokens: remaining.tokens,
+        limitSource: remaining.source,
+        cooldownUntil,
+      };
+    });
+  }
+
+  /** Streams a chat completion with automatic retries, failover, reset, and tool-call repair. */
+  async *chat(options: ChatOptions): AsyncIterable<GatewayEvent> {
+    const startedAt = this.now();
+    const deadline = startedAt + this.maxTotalWaitMs;
+    const candidates = this.buildCandidates(options);
+
+    if (candidates.length === 0) {
+      yield {
+        type: 'error',
+        code: 'ALL_PROVIDERS_FAILED',
+        message: `No eligible keys/models available for task "${options.task}".`,
+      };
+      return;
+    }
+
+    const tried: string[] = [];
+    let lastLabel: string | null = null;
+
+    for (const candidate of candidates) {
+      if (options.signal?.aborted) {
+        yield { type: 'error', code: 'CANCELLED', message: 'Request cancelled' };
+        return;
+      }
+      if (this.now() >= deadline) {
+        break;
+      }
+
+      const label = `${candidate.provider.id}/${candidate.model.model}`;
+      if (lastLabel && lastLabel !== label) {
+        yield { type: 'switched', from: lastLabel, to: label };
+      }
+      lastLabel = label;
+
+      let apiKey: string;
+      try {
+        apiKey = await this.deps.getSecret(candidate.key.id);
+      } catch {
+        tried.push(`${label} (vault unavailable)`);
+        continue;
+      }
+
+      // Enforce https:// (or loopback strictly in test mode) before transmitting key.
+      try {
+        validateProviderBaseUrl(candidate.provider.baseUrl, this.deps.allowLoopbackForTests);
+      } catch {
+        tried.push(`${label} (insecure URL rejected)`);
+        continue;
+      }
+
+      let candidateFailed = false;
+      let lastOutcome = 'error';
+
+      for (let attempt = 1; attempt <= this.retries + 1; attempt += 1) {
+        if (options.signal?.aborted) {
+          yield { type: 'error', code: 'CANCELLED', message: 'Request cancelled' };
+          return;
+        }
+        if (this.now() >= deadline) {
+          candidateFailed = true;
+          lastOutcome = 'max_total_wait';
+          break;
+        }
+
+        const attemptStart = this.now();
+        let emittedPartial = false;
+        let inputTokens = 0;
+        let outputTokens = 0;
+        const rawToolCalls: Array<{
+          id: string;
+          name: string;
+          rawArguments: string;
+          providerMeta?: Record<string, unknown> | undefined;
+        }> = [];
+        let streamError: Error | null = null;
+        let sawDone = false;
+
+        yield { type: 'start', provider: candidate.provider.id, model: candidate.model.model };
+
+        try {
+          const canonicalReq = options.build(candidate.model);
+          if (options.tools && options.tools.length > 0 && !canonicalReq.tools) {
+            canonicalReq.tools = options.tools;
+          }
+          const reqWithModel: CanonicalRequest = {
+            ...canonicalReq,
+            model: candidate.model.model,
+            stream: true,
+          };
+
+          const dialect = getDialect(candidate.provider.dialect);
+          const prepared = dialect.toProviderRequest(reqWithModel, candidate.provider, apiKey);
+          const decoder = createDecoderForProvider(candidate.provider);
+
+          const remainingMs = Math.max(100, deadline - this.now());
+          const firstByteTimeout = Math.min(this.firstByteTimeoutMs, remainingMs);
+
+          for await (const sseEvent of streamSse(
+            prepared.url,
+            { headers: prepared.headers, body: prepared.body },
+            {
+              firstByteTimeoutMs: firstByteTimeout,
+              stallTimeoutMs: this.stallTimeoutMs,
+              signal: options.signal,
+              fetchImpl: this.fetchImpl,
+              onHeaders: (limits) => this.recordHeaders(candidate.key.id, limits),
+            },
+          )) {
+            const decoded = decoder.push(sseEvent);
+            for (const ev of decoded) {
+              if (ev.type === 'text') {
+                emittedPartial = true;
+                yield { type: 'text', delta: ev.delta };
+              } else if (ev.type === 'reasoning') {
+                emittedPartial = true;
+                yield { type: 'reasoning', delta: ev.delta };
+              } else if (ev.type === 'toolCall') {
+                rawToolCalls.push(ev);
+              } else if (ev.type === 'usage') {
+                inputTokens = ev.inputTokens;
+                outputTokens = ev.outputTokens;
+              } else if (ev.type === 'error') {
+                streamError = new StreamInterruptedError(ev.message);
+              } else if (ev.type === 'done') {
+                sawDone = true;
+              }
+            }
+          }
+
+          for (const ev of decoder.flush()) {
+            if (ev.type === 'toolCall') {
+              rawToolCalls.push(ev);
+            } else if (ev.type === 'usage') {
+              inputTokens = ev.inputTokens;
+              outputTokens = ev.outputTokens;
+            } else if (ev.type === 'done') {
+              sawDone = true;
+            }
+          }
+
+          if (streamError) {
+            throw streamError;
+          }
+          if (!sawDone && !emittedPartial && rawToolCalls.length === 0) {
+            throw new StreamInterruptedError('Empty response stream from provider');
+          }
+          if (!sawDone && emittedPartial) {
+            throw new StreamInterruptedError('Stream ended unexpectedly before completion');
+          }
+        } catch (err) {
+          if (options.signal?.aborted) {
+            this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, 'cancelled', attemptStart);
+            yield { type: 'error', code: 'CANCELLED', message: 'Request cancelled' };
+            return;
+          }
+
+          const info = classifyOutcome(err);
+          lastOutcome = info.outcome;
+          this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, info.outcome, attemptStart);
+
+          if (attempt <= this.retries) {
+            const delayMs =
+              info.isRateLimit && info.retryAfterMs !== undefined
+                ? info.retryAfterMs
+                : backoffDelayMs(attempt, this.retryBaseMs, this.retryMaxMs);
+
+            if (this.now() + delayMs > deadline) {
+              candidateFailed = true;
+              lastOutcome = 'max_total_wait';
+              break;
+            }
+
+            yield {
+              type: 'retry',
+              attempt,
+              max: this.retries,
+              reason: info.reason,
+            };
+            if (emittedPartial) {
+              yield { type: 'reset' };
+            }
+
+            try {
+              await this.waitFn(delayMs, options.signal);
+            } catch {
+              yield { type: 'error', code: 'CANCELLED', message: 'Request cancelled' };
+              return;
+            }
+            continue;
+          }
+
+          // Exhausted all 3 retries for this candidate.
+          if (info.isAuthError) {
+            // CR-006: temporary auth_paused cooldown — NEVER permanently disable key.
+            this.pauseKey(candidate.key.id, 'auth');
+          } else {
+            this.pauseKey(candidate.key.id, 'circuit');
+          }
+          candidateFailed = true;
+          break;
+        }
+
+        // Validate / repair tool calls cleanly before yielding them.
+        const toolMap = new Map((options.tools ?? []).map((t) => [t.name, t]));
+        for (const tc of rawToolCalls) {
+          const toolDef = toolMap.get(tc.name);
+          let check = parseAndValidateToolCall(tc.rawArguments, toolDef);
+          if (!check.ok && toolDef) {
+            // Ask the same model once to repair invalid arguments.
+            const repaired = await this.attemptSingleToolRepair(
+              candidate,
+              apiKey,
+              options,
+              tc,
+              check.error,
+            );
+            if (repaired) {
+              check = parseAndValidateToolCall(repaired, toolDef);
+            }
+          }
+          if (!check.ok) {
+            this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, 'tool_invalid', attemptStart);
+            yield { type: 'error', code: 'TOOL_INVALID_INPUT', message: check.error };
+            return;
+          }
+          yield {
+            type: 'toolCall',
+            id: tc.id,
+            name: tc.name,
+            input: check.input,
+          };
+        }
+
+        this.clearKeyPause(candidate.key.id);
+        this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, 'ok', attemptStart);
+        if (inputTokens > 0 || outputTokens > 0) {
+          yield { type: 'usage', usage: { inputTokens, outputTokens } };
+        }
+        yield { type: 'done' };
+        return;
+      }
+
+      if (candidateFailed) {
+        tried.push(`${label} (${lastOutcome})`);
+      }
+    }
+
+    const earliest = this.getEarliestCooldownIso();
+    yield {
+      type: 'error',
+      code: 'ALL_PROVIDERS_FAILED',
+      message: `All providers failed. Tried: ${tried.join(', ')}${earliest ? `. Earliest retry at ${earliest}.` : ''}`,
+    };
+  }
+
+  /**
+   * Fast fill-in-the-middle completion for IDE autocomplete (M7).
+   * Uses `completion`-purpose keys and `fim: true` models only; 2 s timeout, ZERO retries.
+   */
+  async complete(
+    options: CompleteOptions,
+  ): Promise<{ text: string; model: string; provider: string } | null> {
+    const now = this.now();
+    const keys = this.deps
+      .listKeys()
+      .filter((k) => k.enabled && k.purposes.includes('completion'))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+
+    for (const key of keys) {
+      if (this.isPaused(key.id, now)) {
+        continue;
+      }
+      const provider = this.deps.getProvider(key.providerId);
+      if (!provider) {
+        continue;
+      }
+      const model = this.catalog
+        .list()
+        .find(
+          (m) =>
+            m.provider === provider.id &&
+            m.fim &&
+            m.purposes.includes('completion') &&
+            (!options.model || matchesModelSpec(m, options.model)),
+        );
+      if (!model) {
+        continue;
+      }
+
+      try {
+        validateProviderBaseUrl(provider.baseUrl, this.deps.allowLoopbackForTests);
+        const apiKey = await this.deps.getSecret(key.id);
+        const fimPath = provider.fimPath ?? '/fim/completions';
+        const url = `${provider.baseUrl.replace(/\/+$/, '')}${fimPath}`;
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), this.completeTimeoutMs);
+        const onAbort = () => controller.abort();
+        options.signal?.addEventListener('abort', onAbort, { once: true });
+        try {
+          const res = await this.fetchImpl(url, {
+            method: 'POST',
+            redirect: 'error',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: model.model,
+              prompt: options.prefix,
+              suffix: options.suffix,
+              max_tokens: options.maxTokens ?? 128,
+            }),
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            return null;
+          }
+          const json = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string }; text?: string }>;
+          };
+          const text = json.choices?.[0]?.message?.content ?? json.choices?.[0]?.text ?? '';
+          return text ? { text, model: model.model, provider: provider.id } : null;
+        } finally {
+          clearTimeout(timer);
+          options.signal?.removeEventListener('abort', onAbort);
+        }
+      } catch {
+        // Autocomplete drops silently on timeout/error (zero retries).
+        return null;
+      }
+    }
+
+    return null;
+  }
+
+  private async attemptSingleToolRepair(
+    candidate: Candidate,
+    apiKey: string,
+    options: ChatOptions,
+    tc: { id: string; name: string; rawArguments: string },
+    error: string,
+  ): Promise<string | null> {
+    try {
+      const baseReq = options.build(candidate.model);
+      const repairReq: CanonicalRequest = {
+        ...baseReq,
+        model: candidate.model.model,
+        stream: true,
+        messages: [
+          ...baseReq.messages,
+          {
+            role: 'assistant',
+            parts: [
+              {
+                type: 'toolCall',
+                id: tc.id,
+                name: tc.name,
+                input: {},
+                rawArguments: tc.rawArguments,
+              },
+            ],
+          },
+          {
+            role: 'user',
+            parts: [
+              {
+                type: 'text',
+                text: `Your previous tool call "${tc.name}" had invalid arguments: ${error}. Return the corrected tool call once.`,
+              },
+            ],
+          },
+        ],
+      };
+
+      const dialect = getDialect(candidate.provider.dialect);
+      const prepared = dialect.toProviderRequest(repairReq, candidate.provider, apiKey);
+      const decoder = createDecoderForProvider(candidate.provider);
+
+      for await (const sse of streamSse(
+        prepared.url,
+        { headers: prepared.headers, body: prepared.body },
+        {
+          firstByteTimeoutMs: this.firstByteTimeoutMs,
+          stallTimeoutMs: this.stallTimeoutMs,
+          signal: options.signal,
+          fetchImpl: this.fetchImpl,
+        },
+      )) {
+        for (const ev of decoder.push(sse)) {
+          if (ev.type === 'toolCall' && ev.name === tc.name) {
+            return ev.rawArguments;
+          }
+        }
+      }
+      for (const ev of decoder.flush()) {
+        if (ev.type === 'toolCall' && ev.name === tc.name) {
+          return ev.rawArguments;
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  private buildCandidates(options: ChatOptions): Candidate[] {
+    const now = this.now();
+    const usageToday = this.getUsageTodayMap(now);
+    const preferredSpec = options.model ?? this.deps.priorityModels?.[options.task];
+    const allModels = this.catalog.list();
+    const allKeys = this.deps.listKeys().filter((k) => k.enabled && k.purposes.includes('chat'));
+
+    const raw: Candidate[] = [];
+    for (const key of allKeys) {
+      if (this.isPaused(key.id, now)) {
+        continue;
+      }
+      const provider = this.deps.getProvider(key.providerId);
+      if (!provider) {
+        continue;
+      }
+      for (const model of allModels) {
+        if (model.provider !== provider.id || !model.purposes.includes('chat')) {
+          continue;
+        }
+        if (!meetsTaskQuality(model.quality, options.task)) {
+          continue;
+        }
+        if (options.needs?.tools && !model.tools) {
+          continue;
+        }
+        if (options.needs?.vision && !model.vision) {
+          continue;
+        }
+        if (options.needs?.json && !model.json) {
+          continue;
+        }
+        if (
+          options.needs?.contextTokens !== undefined &&
+          model.contextTokens < options.needs.contextTokens
+        ) {
+          continue;
+        }
+
+        const remaining = this.computeRemaining(key, model, usageToday.get(key.id));
+        raw.push({
+          key,
+          provider,
+          model,
+          remainingRequests: remaining.requests,
+          remainingTokens: remaining.tokens,
+          limitSource: remaining.source,
+        });
+      }
+    }
+
+    const preferredModelId = preferredSpec
+      ? preferredSpec.includes('/')
+        ? raw.find((c) => matchesModelSpec(c.model, preferredSpec))?.model.model ??
+          preferredSpec.split('/').slice(1).join('/')
+        : preferredSpec
+      : undefined;
+
+    // Order: exact preferred provider/model -> same model elsewhere -> highest remaining RPD -> TPD -> unknown -> sortOrder.
+    raw.sort((a, b) => {
+      if (preferredSpec) {
+        const aExact = matchesModelSpec(a.model, preferredSpec) ? 0 : 1;
+        const bExact = matchesModelSpec(b.model, preferredSpec) ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+      }
+      if (preferredModelId) {
+        const aSame = a.model.model === preferredModelId ? 0 : 1;
+        const bSame = b.model.model === preferredModelId ? 0 : 1;
+        if (aSame !== bSame) return aSame - bSame;
+      }
+
+      const aReq = a.remainingRequests;
+      const bReq = b.remainingRequests;
+      if (aReq !== null && bReq !== null && aReq !== bReq) {
+        return bReq - aReq;
+      }
+      if (aReq !== null && bReq === null) return -1;
+      if (aReq === null && bReq !== null) return 1;
+
+      const aTok = a.remainingTokens;
+      const bTok = b.remainingTokens;
+      if (aTok !== null && bTok !== null && aTok !== bTok) {
+        return bTok - aTok;
+      }
+      if (aTok !== null && bTok === null) return -1;
+      if (aTok === null && bTok !== null) return 1;
+
+      return a.key.sortOrder - b.key.sortOrder;
+    });
+
+    return raw;
+  }
+
+  private getUsageTodayMap(nowMs: number): Map<string, { requests: number; tokens: number }> {
+    const map = new Map<string, { requests: number; tokens: number }>();
+    if (!this.deps.getUsageSince) {
+      return map;
+    }
+    const dayStart = new Date(nowMs);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    for (const row of this.deps.getUsageSince(dayStart.toISOString())) {
+      map.set(row.keyId, { requests: row.requests, tokens: row.tokens });
+    }
+    return map;
+  }
+
+  private computeRemaining(
+    key: KeyEntry,
+    model: ModelCatalogEntry | undefined,
+    used: { requests: number; tokens: number } | undefined,
+  ): { requests: number | null; tokens: number | null; source: 'reported' | 'estimated' | 'unknown' } {
+    const h = this.health.get(key.id);
+    if (h && (h.reportedRequests !== null || h.reportedTokens !== null)) {
+      return {
+        requests: h.reportedRequests,
+        tokens: h.reportedTokens,
+        source: 'reported',
+      };
+    }
+    if (model && (model.limits.rpd !== undefined || model.limits.tpd !== undefined)) {
+      return {
+        requests:
+          model.limits.rpd !== undefined ? Math.max(0, model.limits.rpd - (used?.requests ?? 0)) : null,
+        tokens:
+          model.limits.tpd !== undefined ? Math.max(0, model.limits.tpd - (used?.tokens ?? 0)) : null,
+        source: 'estimated',
+      };
+    }
+    return { requests: null, tokens: null, source: 'unknown' };
+  }
+
+  private recordHeaders(keyId: string, limits: RateLimitHeaders): void {
+    if (limits.remainingRequests === undefined && limits.remainingTokens === undefined) {
+      return;
+    }
+    const h = this.getOrCreateHealth(keyId);
+    if (limits.remainingRequests !== undefined) {
+      h.reportedRequests = limits.remainingRequests;
+    }
+    if (limits.remainingTokens !== undefined) {
+      h.reportedTokens = limits.remainingTokens;
+    }
+    h.reportedAt = this.now();
+  }
+
+  private pauseKey(keyId: string, kind: 'auth' | 'circuit'): void {
+    const h = this.getOrCreateHealth(keyId);
+    const now = this.now();
+    if (kind === 'auth') {
+      h.authPausedUntil = now + this.authPauseMs;
+    } else {
+      h.coolingUntil = now + this.circuitCooldownMs;
+    }
+  }
+
+  private isPaused(keyId: string, nowMs: number): boolean {
+    const h = this.health.get(keyId);
+    if (!h) return false;
+    return h.authPausedUntil > nowMs || h.coolingUntil > nowMs;
+  }
+
+  private getEarliestCooldownIso(): string | null {
+    const now = this.now();
+    let earliest: number | null = null;
+    for (const h of this.health.values()) {
+      for (const until of [h.authPausedUntil, h.coolingUntil]) {
+        if (until > now && (earliest === null || until < earliest)) {
+          earliest = until;
+        }
+      }
+    }
+    return earliest ? new Date(earliest).toISOString() : null;
+  }
+
+  private getOrCreateHealth(keyId: string): KeyHealth {
+    let h = this.health.get(keyId);
+    if (!h) {
+      h = {
+        authPausedUntil: 0,
+        coolingUntil: 0,
+        reportedRequests: null,
+        reportedTokens: null,
+        reportedAt: 0,
+      };
+      this.health.set(keyId, h);
+    }
+    return h;
+  }
+
+  private recordUsageSafe(
+    candidate: Candidate,
+    inputTokens: number,
+    outputTokens: number,
+    attempt: number,
+    outcome: string,
+    startedAt: number,
+  ): void {
+    try {
+      this.deps.recordUsage({
+        keyId: candidate.key.id,
+        providerId: candidate.provider.id,
+        model: candidate.model.model,
+        inputTokens,
+        outputTokens,
+        attempt,
+        outcome,
+        latencyMs: Math.max(0, this.now() - startedAt),
+      });
+    } catch {
+      // Usage logging failures must never break model streaming.
+    }
+  }
+}
