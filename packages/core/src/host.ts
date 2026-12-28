@@ -15,7 +15,7 @@ import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
 import { Router } from './router.js';
 import type { Service } from './service.js';
-import { GatewayService } from './services/gateway.js';
+import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
 import { PersistenceService } from './services/persistence.js';
 import { SystemService } from './services/system.js';
 import { VaultService } from './services/vault.js';
@@ -130,7 +130,9 @@ export class CoreHost {
           const control = this.control;
           const keysRepo = new ProviderKeysRepo(opened.db);
           const providersRepo = new ProvidersRepo(opened.db);
+          const settingsRepo = new SettingsRepo(opened.db);
           const usageRepo = new UsageRepo(opened.db);
+          const savedGatewayConfig = loadGatewayRuntimeConfig(settingsRepo);
           const vaultStore = new VaultStore({
             dataDir,
             keysRepo,
@@ -140,6 +142,7 @@ export class CoreHost {
           this.vaultService.attach(vaultStore);
           const gateway = new ModelGateway({
             allowLoopbackForTests: this.allowLoopbackProvidersForTests,
+            ...savedGatewayConfig,
             listKeys: () =>
               keysRepo.list().map((k) => ({
                 id: k.id,
@@ -161,6 +164,7 @@ export class CoreHost {
           this.gatewayService.attach({
             gateway,
             providersRepo,
+            settingsRepo,
             vaultStore,
             redactor: this.redactor,
             allowLoopbackForTests: this.allowLoopbackProvidersForTests,

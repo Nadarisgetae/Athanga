@@ -7,11 +7,12 @@ import {
   listDialectIds,
   streamSse,
   validateProviderBaseUrl,
+  type GatewayRuntimeConfig,
   type ProviderConfig,
 } from '@athanga/gateway';
-import { modelCatalogEntrySchema, type Redactor } from '@athanga/shared';
+import { modelCatalogEntrySchema, taskClassSchema, type Redactor } from '@athanga/shared';
 import { z } from 'zod';
-import type { ProvidersRepo } from '../db/repositories.js';
+import type { ProvidersRepo, SettingsRepo } from '../db/repositories.js';
 import type { EventBus } from '../event-bus.js';
 import { CoreError, defineMethod, type Router } from '../router.js';
 import type { Service } from '../service.js';
@@ -93,6 +94,47 @@ export const gatewayStatusMethod = defineMethod('gateway.status', {
   result: z.strictObject({ keys: z.array(gatewayStatusEntrySchema) }),
 });
 
+export const GATEWAY_CONFIG_DEFAULTS = {
+  retries: 3,
+  firstByteTimeoutMs: 20_000,
+  stallTimeoutMs: 15_000,
+  maxTotalWaitMs: 300_000,
+} as const;
+
+export const GATEWAY_SETTINGS_KEYS = {
+  priorityModels: 'models.priority',
+  retries: 'gateway.retries',
+  firstByteTimeoutMs: 'gateway.firstByteTimeoutMs',
+  stallTimeoutMs: 'gateway.stallTimeoutMs',
+  maxTotalWaitMs: 'gateway.maxTotalWaitMs',
+  maxParallelRuns: 'limits.maxParallelRuns',
+} as const;
+
+const gatewayConfigSchema = z.strictObject({
+  priorityModels: z.partialRecord(taskClassSchema, z.string()),
+  retries: z.number().int().min(0).max(10),
+  firstByteTimeoutMs: z.number().int().min(1_000).max(120_000),
+  stallTimeoutMs: z.number().int().min(1_000).max(120_000),
+  maxTotalWaitMs: z.number().int().min(5_000).max(1_800_000),
+});
+
+export const gatewayGetConfigMethod = defineMethod('gateway.getConfig', {
+  params: z.strictObject({}),
+  result: gatewayConfigSchema.extend({
+    defaults: z.strictObject({
+      retries: z.number().int(),
+      firstByteTimeoutMs: z.number().int(),
+      stallTimeoutMs: z.number().int(),
+      maxTotalWaitMs: z.number().int(),
+    }),
+  }),
+});
+
+export const gatewaySetConfigMethod = defineMethod('gateway.setConfig', {
+  params: gatewayConfigSchema.partial(),
+  result: gatewayConfigSchema,
+});
+
 export const gatewayCatalogMethod = defineMethod('gateway.catalog', {
   params: z.strictObject({ reload: z.boolean().optional() }),
   result: z.strictObject({ models: z.array(modelCatalogEntrySchema) }),
@@ -101,9 +143,38 @@ export const gatewayCatalogMethod = defineMethod('gateway.catalog', {
 export interface GatewayServiceHandles {
   gateway: ModelGateway;
   providersRepo: ProvidersRepo;
+  settingsRepo: SettingsRepo;
   vaultStore: VaultStore;
   redactor: Redactor;
   allowLoopbackForTests?: boolean | undefined;
+}
+
+/** Loads persisted gateway settings from SQLite `settings` table. */
+export function loadGatewayRuntimeConfig(
+  settingsRepo: SettingsRepo,
+): Partial<GatewayRuntimeConfig> {
+  const out: Partial<GatewayRuntimeConfig> = {};
+  const priority = settingsRepo.get(GATEWAY_SETTINGS_KEYS.priorityModels);
+  if (priority && typeof priority === 'object' && !Array.isArray(priority)) {
+    out.priorityModels = priority as GatewayRuntimeConfig['priorityModels'];
+  }
+  const retries = settingsRepo.get(GATEWAY_SETTINGS_KEYS.retries);
+  if (typeof retries === 'number' && Number.isInteger(retries) && retries >= 0 && retries <= 10) {
+    out.retries = retries;
+  }
+  const firstByte = settingsRepo.get(GATEWAY_SETTINGS_KEYS.firstByteTimeoutMs);
+  if (typeof firstByte === 'number' && Number.isInteger(firstByte) && firstByte >= 1_000 && firstByte <= 120_000) {
+    out.firstByteTimeoutMs = firstByte;
+  }
+  const stall = settingsRepo.get(GATEWAY_SETTINGS_KEYS.stallTimeoutMs);
+  if (typeof stall === 'number' && Number.isInteger(stall) && stall >= 1_000 && stall <= 120_000) {
+    out.stallTimeoutMs = stall;
+  }
+  const maxWait = settingsRepo.get(GATEWAY_SETTINGS_KEYS.maxTotalWaitMs);
+  if (typeof maxWait === 'number' && Number.isInteger(maxWait) && maxWait >= 5_000 && maxWait <= 1_800_000) {
+    out.maxTotalWaitMs = maxWait;
+  }
+  return out;
 }
 
 /** Exposes `providers.*` and `gateway.*` RPC methods (owner `M5`). */
@@ -316,6 +387,38 @@ export class GatewayService implements Service {
         ? this.requireHandles().gateway.catalog.reload()
         : this.requireHandles().gateway.catalog.list(),
     }));
+
+    router.register(gatewayGetConfigMethod, 'M5', () => ({
+      ...this.requireHandles().gateway.getRuntimeConfig(),
+      defaults: { ...GATEWAY_CONFIG_DEFAULTS },
+    }));
+
+    router.register(gatewaySetConfigMethod, 'M5', (params) => {
+      const h = this.requireHandles();
+      const partial: Partial<GatewayRuntimeConfig> = {};
+      if (params.priorityModels !== undefined) {
+        partial.priorityModels = params.priorityModels;
+        h.settingsRepo.set(GATEWAY_SETTINGS_KEYS.priorityModels, params.priorityModels);
+      }
+      if (params.retries !== undefined) {
+        partial.retries = params.retries;
+        h.settingsRepo.set(GATEWAY_SETTINGS_KEYS.retries, params.retries);
+      }
+      if (params.firstByteTimeoutMs !== undefined) {
+        partial.firstByteTimeoutMs = params.firstByteTimeoutMs;
+        h.settingsRepo.set(GATEWAY_SETTINGS_KEYS.firstByteTimeoutMs, params.firstByteTimeoutMs);
+      }
+      if (params.stallTimeoutMs !== undefined) {
+        partial.stallTimeoutMs = params.stallTimeoutMs;
+        h.settingsRepo.set(GATEWAY_SETTINGS_KEYS.stallTimeoutMs, params.stallTimeoutMs);
+      }
+      if (params.maxTotalWaitMs !== undefined) {
+        partial.maxTotalWaitMs = params.maxTotalWaitMs;
+        h.settingsRepo.set(GATEWAY_SETTINGS_KEYS.maxTotalWaitMs, params.maxTotalWaitMs);
+      }
+      // Apply live to the active ModelGateway without restarting Core.
+      return h.gateway.updateRuntimeConfig(partial);
+    });
   }
 
   async stop(): Promise<void> {

@@ -463,6 +463,25 @@ export class ProviderKeysRepo {
     return result.changes > 0;
   }
 
+  setEnabled(id: string, enabled: boolean): boolean {
+    const result = this.db
+      .prepare('UPDATE provider_keys SET enabled = ? WHERE id = ?')
+      .run(enabled ? 1 : 0, id);
+    return result.changes > 0;
+  }
+
+  reorder(orderedIds: readonly string[]): void {
+    withTransaction(this.db, () => {
+      const stmt = this.db.prepare('UPDATE provider_keys SET sort_order = ? WHERE id = ?');
+      for (let i = 0; i < orderedIds.length; i += 1) {
+        const keyId = orderedIds[i];
+        if (keyId) {
+          stmt.run(i, keyId);
+        }
+      }
+    });
+  }
+
   clearAll(): void {
     this.db.prepare('DELETE FROM provider_keys').run();
   }

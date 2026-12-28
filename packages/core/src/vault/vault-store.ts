@@ -270,6 +270,33 @@ export class VaultStore {
     }
   }
 
+  /** Enables or disables a key without deleting it (applies live to the router). */
+  setEnabled(keyId: string, enabled: boolean): void {
+    const updated = this.keysRepo.setEnabled(keyId, enabled);
+    if (!updated) {
+      throw new CoreError('NOT_FOUND', `Key not found: ${keyId}`);
+    }
+  }
+
+  /** Updates key routing order atomically; any omitted keys remain after the listed ones. */
+  reorder(orderedKeyIds: readonly string[]): void {
+    const existing = this.keysRepo.list().map((k) => k.id);
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const id of orderedKeyIds) {
+      if (existing.includes(id) && !seen.has(id)) {
+        seen.add(id);
+        merged.push(id);
+      }
+    }
+    for (const id of existing) {
+      if (!seen.has(id)) {
+        merged.push(id);
+      }
+    }
+    this.keysRepo.reorder(merged);
+  }
+
   /**
    * Internal-only secret reader for Core services (M5, M9).
    * NEVER expose this method over RPC.

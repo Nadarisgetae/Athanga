@@ -62,6 +62,16 @@ export const vaultResetMethod = defineMethod('vault.reset', {
   result: z.strictObject({ ok: z.literal(true) }),
 });
 
+export const vaultSetEnabledMethod = defineMethod('vault.setEnabled', {
+  params: z.strictObject({ keyId: z.string().min(1), enabled: z.boolean() }),
+  result: z.strictObject({ ok: z.literal(true) }),
+});
+
+export const vaultReorderMethod = defineMethod('vault.reorder', {
+  params: z.strictObject({ orderedKeyIds: z.array(z.string().min(1)) }),
+  result: z.strictObject({ ok: z.literal(true) }),
+});
+
 /**
  * UI-facing key vault RPC service (owner `M4`).
  * Deliberately never exposes `getSecret()` or raw key material.
@@ -109,6 +119,14 @@ export class VaultService implements Service {
     });
     router.register(vaultResetMethod, 'M4', () => {
       this.requireStore().reset();
+      return { ok: true as const };
+    });
+    router.register(vaultSetEnabledMethod, 'M4', (params) => {
+      this.requireStore().setEnabled(params.keyId, params.enabled);
+      return { ok: true as const };
+    });
+    router.register(vaultReorderMethod, 'M4', (params) => {
+      this.requireStore().reorder(params.orderedKeyIds);
       return { ok: true as const };
     });
   }

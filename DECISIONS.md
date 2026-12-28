@@ -48,6 +48,17 @@
 - **Affects:** `packages/shared`, `packages/gateway`, `packages/core` (`WP-05`).
 - **Status:** approved
 
+### CR-007 · 2026-12-28
+- **Requested by:** User (WP-06 Gate 1 conditions)
+- **What:**
+  - Add `vault.setEnabled` and `vault.reorder` RPC methods (owner `M4`).
+  - Add `gateway.getConfig` and `gateway.setConfig` RPC methods (owner `M5`) backed by SQLite `settings` keys: `models.priority`, `gateway.retries`, `gateway.firstByteTimeoutMs`, `gateway.stallTimeoutMs`, `gateway.maxTotalWaitMs`, and reserved `limits.maxParallelRuns` (default `2`, `F-23`).
+  - Add `System test` tab in the Settings shell keeping `Ping`, `Countdown`, `Threads`, and `Pick folder` accessible until Chat/IDE replace them.
+  - Keep plain React state/hooks (**no Zustand yet**); revisit `zustand@5.1.0` if multi-screen shared state grows in `WP-08` / `WP-23`.
+  - Show all catalog models in first-priority dropdowns with a plain inline warning (never hidden) when below the task's quality floor.
+- **Affects:** `packages/gateway`, `packages/core`, `apps/desktop` (`WP-06`).
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 

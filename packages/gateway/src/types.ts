@@ -203,6 +203,14 @@ export interface CompleteOptions {
   signal?: AbortSignal | undefined;
 }
 
+export interface GatewayRuntimeConfig {
+  priorityModels: Partial<Record<TaskClass, string>>;
+  retries: number;
+  firstByteTimeoutMs: number;
+  stallTimeoutMs: number;
+  maxTotalWaitMs: number;
+}
+
 export interface GatewayDependencies {
   listKeys: () => KeyEntry[];
   getSecret: (keyId: string) => Promise<string>;

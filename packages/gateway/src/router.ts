@@ -15,6 +15,7 @@ import type {
   CompleteOptions,
   GatewayDependencies,
   GatewayEvent,
+  GatewayRuntimeConfig,
   GatewayStatusEntry,
   KeyEntry,
   ModelCatalogEntry,
@@ -141,15 +142,16 @@ export class ModelGateway {
   private readonly deps: GatewayDependencies;
   private readonly health = new Map<string, KeyHealth>();
 
-  private readonly firstByteTimeoutMs: number;
-  private readonly stallTimeoutMs: number;
-  private readonly maxTotalWaitMs: number;
+  private firstByteTimeoutMs: number;
+  private stallTimeoutMs: number;
+  private maxTotalWaitMs: number;
   private readonly retryBaseMs: number;
   private readonly retryMaxMs: number;
-  private readonly retries: number;
+  private retries: number;
   private readonly authPauseMs: number;
   private readonly circuitCooldownMs: number;
   private readonly completeTimeoutMs: number;
+  private priorityModels: Partial<Record<import('./types.js').TaskClass, string>>;
   private readonly now: () => number;
   private readonly fetchImpl: typeof fetch;
   private readonly waitFn: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -167,6 +169,7 @@ export class ModelGateway {
     this.circuitCooldownMs = deps.circuitCooldownMs ?? DEFAULT_CIRCUIT_COOLDOWN_MS;
     this.completeTimeoutMs = deps.completeTimeoutMs ?? DEFAULT_COMPLETE_TIMEOUT_MS;
     this.now = deps.now ?? (() => Date.now());
+    this.priorityModels = { ...(deps.priorityModels ?? {}) };
     this.fetchImpl = deps.fetchImpl ?? fetch;
     this.waitFn = deps.waitFn ?? defaultWait;
   }
@@ -178,6 +181,37 @@ export class ModelGateway {
       h.authPausedUntil = 0;
       h.coolingUntil = 0;
     }
+  }
+
+  /** Returns the current live gateway runtime config. */
+  getRuntimeConfig(): GatewayRuntimeConfig {
+    return {
+      priorityModels: { ...this.priorityModels },
+      retries: this.retries,
+      firstByteTimeoutMs: this.firstByteTimeoutMs,
+      stallTimeoutMs: this.stallTimeoutMs,
+      maxTotalWaitMs: this.maxTotalWaitMs,
+    };
+  }
+
+  /** Updates retries, timeouts, and priority models live without restarting Core. */
+  updateRuntimeConfig(partial: Partial<GatewayRuntimeConfig>): GatewayRuntimeConfig {
+    if (partial.priorityModels !== undefined) {
+      this.priorityModels = { ...partial.priorityModels };
+    }
+    if (partial.retries !== undefined) {
+      this.retries = partial.retries;
+    }
+    if (partial.firstByteTimeoutMs !== undefined) {
+      this.firstByteTimeoutMs = partial.firstByteTimeoutMs;
+    }
+    if (partial.stallTimeoutMs !== undefined) {
+      this.stallTimeoutMs = partial.stallTimeoutMs;
+    }
+    if (partial.maxTotalWaitMs !== undefined) {
+      this.maxTotalWaitMs = partial.maxTotalWaitMs;
+    }
+    return this.getRuntimeConfig();
   }
 
   /** Returns live per-key state, remaining quota (reported or estimated), and cooldown end (F-09). */
@@ -643,7 +677,7 @@ export class ModelGateway {
   private buildCandidates(options: ChatOptions): Candidate[] {
     const now = this.now();
     const usageToday = this.getUsageTodayMap(now);
-    const preferredSpec = options.model ?? this.deps.priorityModels?.[options.task];
+    const preferredSpec = options.model ?? this.priorityModels[options.task];
     const allModels = this.catalog.list();
     const allKeys = this.deps.listKeys().filter((k) => k.enabled && k.purposes.includes('chat'));
 
