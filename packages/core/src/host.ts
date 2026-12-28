@@ -18,6 +18,7 @@ import {
 } from './db/repositories.js';
 import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
+import { EnvManager } from './env/manager.js';
 import {
   ApprovalsRepo,
   AuditLogRepo,
@@ -28,6 +29,7 @@ import {
 import { Router } from './router.js';
 import type { Service } from './service.js';
 import { ChatService } from './services/chat.js';
+import { EnvService } from './services/env.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
 import { PermissionsService } from './services/permissions.js';
 import { PersistenceService } from './services/persistence.js';
@@ -89,11 +91,13 @@ export class CoreHost {
   readonly gatewayService: GatewayService;
   readonly chatService: ChatService;
   readonly permissionsService: PermissionsService;
+  readonly envService: EnvService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
   private contextEngine: ContextEngine | null = null;
   private permissionGuard: PermissionGuard | null = null;
+  private envManager: EnvManager | null = null;
   private threadsRepo: ThreadsRepo | null = null;
   private messagesRepo: MessagesRepo | null = null;
   private summariesRepo: SummariesRepo | null = null;
@@ -134,6 +138,8 @@ export class CoreHost {
     this.registerService(this.chatService);
     this.permissionsService = new PermissionsService();
     this.registerService(this.permissionsService);
+    this.envService = new EnvService();
+    this.registerService(this.envService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -150,6 +156,10 @@ export class CoreHost {
 
   getPermissionGuard(): PermissionGuard | null {
     return this.permissionGuard;
+  }
+
+  getEnvManager(): EnvManager | null {
+    return this.envManager;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -311,6 +321,19 @@ export class CoreHost {
             audit: auditRepo,
             redactor: this.redactor,
           });
+          const envManager = new EnvManager({
+            isFolderGranted: (folderPath) => {
+              if (this.control?.hasFolderGrant(folderPath)) {
+                return true;
+              }
+              const row = opened.db
+                .prepare('SELECT id FROM projects WHERE LOWER(path) = LOWER(?)')
+                .get(folderPath) as { id: string } | undefined;
+              return Boolean(row);
+            },
+          });
+          this.envManager = envManager;
+          this.envService.attach(envManager);
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,

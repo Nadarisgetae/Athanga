@@ -18,4 +18,6 @@ export * from './db/repositories.js';
 export * from './context/index.js';
 export * from './permissions/index.js';
 export * from './services/permissions.js';
+export * from './env/index.js';
+export * from './services/env.js';
 export * from './host.js';

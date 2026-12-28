@@ -1,14 +1,14 @@
 # PROGRESS
 
 Last updated: 2026-12-28
-Repository state: clean (WP-09 DONE, 109/109 tests + Electron smoke PASS, tagged `wp-09-done`)
+Repository state: clean (WP-10 DONE, 114/114 tests + demo-env.mjs + Electron smoke PASS, tagged `wp-10-done`)
 
 ## Current position
-Current WP: WP-10 · M13-A Environments: Direct, Git service, files
-Stage: WAITING TO START (WP-09 closed)
+Current WP: WP-11 · M8 Tool registry
+Stage: WAITING TO START (WP-10 closed)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-09 (and tag `wp-09-done`), then begin Stage 1 (EXPLAIN) for WP-10.
-Waiting for the user: permission to merge/push WP-09 and explain WP-10
+Next step for the AI: Wait for user permission to merge/push WP-10 (and tag `wp-10-done`), then begin Stage 1 (EXPLAIN) for WP-11.
+Waiting for the user: permission to merge/push WP-10 and explain WP-11
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -22,7 +22,8 @@ Waiting for the user: permission to merge/push WP-09 and explain WP-10
 | WP-06 | M23-A Settings: Keys & Models | DONE | `wp-06-done` | 2026-12-28 | 89/89 tests, 3-tab Settings UI, live retry/timeout config, all-models warning, Electron smoke PASS; merged & pushed. |
 | WP-07 | M6-A Context engine core | DONE | `wp-07-done` | 2026-12-28 | 97/97 tests, Migration 2 `summaries`, rolling summary + invalidation, trust gate, caps, deny-list, `CONTEXT_TOO_LARGE` switch, demo & smoke PASS; merged & pushed. |
 | WP-08 | M20-A Chat mode (text) | DONE | `wp-08-done` | 2026-12-28 | 104/104 tests, `ChatService`, `SafeMarkdown`, Chat default view, attachments, `CR-003` AI titles, Electron smoke PASS; merged & pushed. |
-| WP-09 | M12 Permissions & safety guard | DONE | `wp-09-done` | 2026-12-28 | 109/109 tests, Migration 3 (`permission_rules`, `approvals`, `audit_log`), command splitter, taint rule, `CR-008` Direct/Docker allow-everything reach controls, approval box, Electron smoke PASS. |
+| WP-09 | M12 Permissions & safety guard | DONE | `wp-09-done` | 2026-12-28 | 109/109 tests, Migration 3 (`permission_rules`, `approvals`, `audit_log`), command splitter, taint rule, `CR-008` Direct/Docker allow-everything reach controls, approval box, Electron smoke PASS; merged & pushed. |
+| WP-10 | M13-A Environments: Direct, Git, files | DONE | `wp-10-done` | 2026-12-28 | 114/114 tests, `Environment`/`DirectEnvironment`, `resolveInsideRoot`, `GitService`, `FileWatcherService`, folder grants, `env.*`/`git.*` RPCs, demo & smoke PASS. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

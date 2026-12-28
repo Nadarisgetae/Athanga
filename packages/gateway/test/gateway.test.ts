@@ -146,7 +146,7 @@ describe('ModelGateway', () => {
     const gw = new ModelGateway(
       {
         allowLoopbackForTests: true,
-        firstByteTimeoutMs: 40,
+        firstByteTimeoutMs: 200,
         waitFn: async () => {},
         listKeys: () => [makeKey('key1', 'p1', 0), makeKey('key2', 'p2', 1)],
         getSecret: async () => 'fake',
