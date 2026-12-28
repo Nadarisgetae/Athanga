@@ -28,10 +28,12 @@ import {
 } from './permissions/index.js';
 import { Router } from './router.js';
 import type { Service } from './service.js';
+import { ProjectConfigLoader, ScopeResolver, ScopeRulesRepo } from './scopes/index.js';
 import { ChatService } from './services/chat.js';
 import { EnvService } from './services/env.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
 import { PermissionsService } from './services/permissions.js';
+import { ScopesService } from './services/scopes.js';
 import { ToolsService } from './services/tools.js';
 import { ToolRegistry, createBuiltinTools } from './tools/index.js';
 import { PersistenceService } from './services/persistence.js';
@@ -95,6 +97,7 @@ export class CoreHost {
   readonly permissionsService: PermissionsService;
   readonly envService: EnvService;
   readonly toolsService: ToolsService;
+  readonly scopesService: ScopesService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
@@ -102,6 +105,7 @@ export class CoreHost {
   private permissionGuard: PermissionGuard | null = null;
   private envManager: EnvManager | null = null;
   private toolRegistry: ToolRegistry | null = null;
+  private scopeResolver: ScopeResolver | null = null;
   private threadsRepo: ThreadsRepo | null = null;
   private messagesRepo: MessagesRepo | null = null;
   private summariesRepo: SummariesRepo | null = null;
@@ -146,6 +150,8 @@ export class CoreHost {
     this.registerService(this.envService);
     this.toolsService = new ToolsService();
     this.registerService(this.toolsService);
+    this.scopesService = new ScopesService();
+    this.registerService(this.scopesService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -170,6 +176,10 @@ export class CoreHost {
 
   getToolRegistry(): ToolRegistry | null {
     return this.toolRegistry;
+  }
+
+  getScopeResolver(): ScopeResolver | null {
+    return this.scopeResolver;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -376,6 +386,46 @@ export class CoreHost {
           }
           this.toolRegistry = toolRegistry;
           this.toolsService.attach(toolRegistry);
+
+          const scopeRulesRepo = new ScopeRulesRepo(opened.db);
+          const configLoader = new ProjectConfigLoader(envManager.watcher);
+          const scopeResolver = new ScopeResolver({
+            rules: scopeRulesRepo,
+            projects: projectsLookupRepo,
+            configLoader,
+          });
+          this.scopeResolver = scopeResolver;
+          this.scopesService.attach({
+            rules: scopeRulesRepo,
+            projects: projectsLookupRepo,
+            configLoader,
+            resolver: scopeResolver,
+            registry: toolRegistry,
+          });
+          toolRegistry.setScopeChecker((tool, ctx) => {
+            const res = scopeResolver.resolve(
+              {
+                mode: ctx.mode ?? 'chat',
+                projectId: ctx.projectId,
+                agentId: ctx.agentId,
+                threadId: ctx.threadId,
+                agentAllowedTools: ctx.agentAllowedTools,
+              },
+              [
+                {
+                  name: tool.name,
+                  source: tool.source,
+                  risk: tool.risk,
+                  parentServerId: tool.parentServerId,
+                  parentPluginId: tool.parentPluginId,
+                },
+              ],
+            );
+            const first = res.tools[0];
+            return first
+              ? { allowed: first.enabled, reason: first.reason }
+              : { allowed: false, reason: 'off: unknown tool' };
+          });
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,

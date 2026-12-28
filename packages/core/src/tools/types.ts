@@ -38,7 +38,12 @@ export class ReadTracker {
 }
 
 export interface ToolContext {
+  readonly mode?: 'chat' | 'ide' | 'agent' | undefined;
   readonly projectId: string | null;
+  readonly agentId?: string | null | undefined;
+  readonly threadId?: string | null | undefined;
+  /** Optional agent `tools` allow-list; can only narrow, never widen (F-22). */
+  readonly agentAllowedTools?: readonly string[] | null | undefined;
   readonly runId?: string | null | undefined;
   readonly env: Environment;
   readonly envKind?: ExecutionEnvKind | undefined;
@@ -51,6 +56,10 @@ export interface ToolContext {
 }
 
 export interface Tool extends ToolDefinition {
+  /** Optional parent MCP server ID for scope inheritance (plugin < server < tool). */
+  readonly parentServerId?: string | undefined;
+  /** Optional parent plugin ID for scope inheritance (plugin < server < tool). */
+  readonly parentPluginId?: string | undefined;
   /** Optional dynamic guard classification (e.g. `Git` read vs commit, secret files). */
   classifyGuard?(
     input: Record<string, unknown>,

@@ -888,4 +888,12 @@ export class ProjectsLookupRepo {
       .get(id) as ProjectSummary | undefined;
     return row ?? null;
   }
+
+  /** Internal helper to update project trust (exposed via M22 UI in WP-22). */
+  setTrust(id: string, trust: 'untrusted' | 'trusted'): boolean {
+    const result = this.db
+      .prepare('UPDATE projects SET trust = ?, updated_at = ? WHERE id = ?')
+      .run(trust, nowIso(), id);
+    return result.changes > 0;
+  }
 }

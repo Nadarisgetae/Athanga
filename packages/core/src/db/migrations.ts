@@ -169,6 +169,24 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_audit_log_created_at ON audit_log(created_at);
     `,
   },
+  {
+    version: 4,
+    name: 'scope-rules',
+    sql: `
+      -- Scope rules owned by M11 (WP-12). Global 'block' cannot be overridden by lower levels.
+      CREATE TABLE scope_rules (
+        id TEXT PRIMARY KEY,
+        level TEXT NOT NULL CHECK (level IN ('global', 'mode', 'project', 'agent', 'thread')),
+        scope_id TEXT NOT NULL DEFAULT '',
+        target_kind TEXT NOT NULL CHECK (target_kind IN ('tool', 'server', 'plugin')),
+        target_id TEXT NOT NULL,
+        setting TEXT NOT NULL CHECK (setting IN ('on', 'off', 'inherit', 'block')),
+        updated_at TEXT NOT NULL,
+        UNIQUE(level, scope_id, target_kind, target_id)
+      );
+      CREATE INDEX idx_scope_rules_lookup ON scope_rules(level, scope_id);
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {
