@@ -16,6 +16,8 @@
   "dependencies": {
     "@athanga/gateway": "workspace:*",
     "@athanga/shared": "workspace:*",
+    "@vscode/ripgrep": "1.18.0",
+    "ajv": "8.20.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
