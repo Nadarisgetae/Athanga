@@ -32,6 +32,8 @@ import { ChatService } from './services/chat.js';
 import { EnvService } from './services/env.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
 import { PermissionsService } from './services/permissions.js';
+import { ToolsService } from './services/tools.js';
+import { ToolRegistry, createBuiltinTools } from './tools/index.js';
 import { PersistenceService } from './services/persistence.js';
 import { SystemService } from './services/system.js';
 import { VaultService } from './services/vault.js';
@@ -92,12 +94,14 @@ export class CoreHost {
   readonly chatService: ChatService;
   readonly permissionsService: PermissionsService;
   readonly envService: EnvService;
+  readonly toolsService: ToolsService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
   private contextEngine: ContextEngine | null = null;
   private permissionGuard: PermissionGuard | null = null;
   private envManager: EnvManager | null = null;
+  private toolRegistry: ToolRegistry | null = null;
   private threadsRepo: ThreadsRepo | null = null;
   private messagesRepo: MessagesRepo | null = null;
   private summariesRepo: SummariesRepo | null = null;
@@ -140,6 +144,8 @@ export class CoreHost {
     this.registerService(this.permissionsService);
     this.envService = new EnvService();
     this.registerService(this.envService);
+    this.toolsService = new ToolsService();
+    this.registerService(this.toolsService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -160,6 +166,10 @@ export class CoreHost {
 
   getEnvManager(): EnvManager | null {
     return this.envManager;
+  }
+
+  getToolRegistry(): ToolRegistry | null {
+    return this.toolRegistry;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -334,6 +344,38 @@ export class CoreHost {
           });
           this.envManager = envManager;
           this.envService.attach(envManager);
+          const toolRegistry = new ToolRegistry({
+            guard,
+            redactor: this.redactor,
+            approvalHook: {
+              requestApproval: async (info) => {
+                const approval = this.permissionsService.createApproval({
+                  kind: 'permission',
+                  projectId: info.projectId,
+                  runId: info.runId,
+                  toolName: info.toolName,
+                  riskTier: info.riskTier,
+                  target: info.target,
+                  inputSummary: info.inputSummary,
+                  rulePattern: info.rulePattern,
+                });
+                const answered = await this.permissionsService.waitForApproval(
+                  approval.id,
+                  info.signal,
+                );
+                return answered.status === 'allow_always'
+                  ? 'allow_always'
+                  : answered.status === 'allow_once'
+                    ? 'allow_once'
+                    : 'deny';
+              },
+            },
+          });
+          for (const tool of createBuiltinTools({ git: envManager.git })) {
+            toolRegistry.register(tool);
+          }
+          this.toolRegistry = toolRegistry;
+          this.toolsService.attach(toolRegistry);
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,

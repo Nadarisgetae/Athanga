@@ -1,14 +1,14 @@
 # PROGRESS
 
 Last updated: 2026-12-28
-Repository state: clean (WP-10 DONE, 114/114 tests + demo-env.mjs + Electron smoke PASS, tagged `wp-10-done`)
+Repository state: clean (WP-11 DONE, 118/118 tests + demo-tools.mjs + Electron smoke PASS, tagged `wp-11-done`)
 
 ## Current position
-Current WP: WP-11 · M8 Tool registry
-Stage: WAITING TO START (WP-10 closed)
+Current WP: WP-12 · M11 Scope resolver
+Stage: WAITING TO START (WP-11 closed)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-10 (and tag `wp-10-done`), then begin Stage 1 (EXPLAIN) for WP-11.
-Waiting for the user: permission to merge/push WP-10 and explain WP-11
+Next step for the AI: Wait for user permission to merge/push WP-11 (and tag `wp-11-done`), then begin Stage 1 (EXPLAIN) for WP-12.
+Waiting for the user: permission to merge/push WP-11 and explain WP-12
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -23,7 +23,8 @@ Waiting for the user: permission to merge/push WP-10 and explain WP-11
 | WP-07 | M6-A Context engine core | DONE | `wp-07-done` | 2026-12-28 | 97/97 tests, Migration 2 `summaries`, rolling summary + invalidation, trust gate, caps, deny-list, `CONTEXT_TOO_LARGE` switch, demo & smoke PASS; merged & pushed. |
 | WP-08 | M20-A Chat mode (text) | DONE | `wp-08-done` | 2026-12-28 | 104/104 tests, `ChatService`, `SafeMarkdown`, Chat default view, attachments, `CR-003` AI titles, Electron smoke PASS; merged & pushed. |
 | WP-09 | M12 Permissions & safety guard | DONE | `wp-09-done` | 2026-12-28 | 109/109 tests, Migration 3 (`permission_rules`, `approvals`, `audit_log`), command splitter, taint rule, `CR-008` Direct/Docker allow-everything reach controls, approval box, Electron smoke PASS; merged & pushed. |
-| WP-10 | M13-A Environments: Direct, Git, files | DONE | `wp-10-done` | 2026-12-28 | 114/114 tests, `Environment`/`DirectEnvironment`, `resolveInsideRoot`, `GitService`, `FileWatcherService`, folder grants, `env.*`/`git.*` RPCs, demo & smoke PASS. |
+| WP-10 | M13-A Environments: Direct, Git, files | DONE | `wp-10-done` | 2026-12-28 | 114/114 tests, `Environment`/`DirectEnvironment`, `resolveInsideRoot`, `GitService`, `FileWatcherService`, folder grants, `env.*`/`git.*` RPCs, demo & smoke PASS; merged & pushed. |
+| WP-11 | M8 Tool registry | DONE | `wp-11-done` | 2026-12-28 | 118/118 tests, `ToolRegistry`, 9 Claude Code–compatible tools, `@vscode/ripgrep@1.18.0`, SSRF guard, Git Bash (`-c`) / PowerShell fallback, 16k trim, demo & smoke PASS. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

@@ -20,4 +20,6 @@ export * from './permissions/index.js';
 export * from './services/permissions.js';
 export * from './env/index.js';
 export * from './services/env.js';
+export * from './tools/index.js';
+export * from './services/tools.js';
 export * from './host.js';
