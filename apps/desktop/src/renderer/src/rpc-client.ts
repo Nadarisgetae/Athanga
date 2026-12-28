@@ -152,6 +152,16 @@ export class RendererRpcClient {
     }
   }
 
+  /**
+   * Subscribes to `stream` starting from live events only (no replay).
+   * Used for `thread:<id>` chats so window reload shows saved SQLite messages (F-34).
+   */
+  async subscribeFresh(stream: string): Promise<void> {
+    delete this.state.lastSeq[stream];
+    saveState(this.state);
+    await this.request('system.subscribe', { stream });
+  }
+
   private rejectAllPending(code: AppErrorPayload['code'], message: string): void {
     for (const [id, call] of this.pending) {
       call.reject({ code, message, retryable: code === 'CORE_RESTARTED' });

@@ -196,6 +196,15 @@ export class TextBatcher {
     this.drain();
   }
 
+  /** Discards any buffered text and cancels the pending timer (used on gateway `reset`, F-13). */
+  clear(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+    this.pending = '';
+  }
+
   private drain(): void {
     if (this.pending.length === 0) {
       return;

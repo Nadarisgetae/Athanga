@@ -20,6 +20,7 @@ import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
 import { Router } from './router.js';
 import type { Service } from './service.js';
+import { ChatService } from './services/chat.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
 import { PersistenceService } from './services/persistence.js';
 import { SystemService } from './services/system.js';
@@ -78,6 +79,7 @@ export class CoreHost {
   readonly persistenceService: PersistenceService;
   readonly vaultService: VaultService;
   readonly gatewayService: GatewayService;
+  readonly chatService: ChatService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
@@ -118,6 +120,8 @@ export class CoreHost {
     this.registerService(this.vaultService);
     this.gatewayService = new GatewayService();
     this.registerService(this.gatewayService);
+    this.chatService = new ChatService();
+    this.registerService(this.chatService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -239,7 +243,7 @@ export class CoreHost {
             redactor: this.redactor,
             allowLoopbackForTests: this.allowLoopbackProvidersForTests,
           });
-          this.contextEngine = new ContextEngine({
+          const contextEngine = new ContextEngine({
             summarizer: async (req) => {
               const promptMessages = formatSummarizePrompt(req);
               let out = '';
@@ -263,6 +267,17 @@ export class CoreHost {
               return out;
             },
           });
+          this.contextEngine = contextEngine;
+          this.chatService.attach({
+            threads: threadsRepo,
+            messages,
+            summaries: summariesRepo,
+            projects: projectsLookupRepo,
+            gateway,
+            contextEngine,
+            attachmentsDir: opened.attachmentsDir,
+            redactor: this.redactor,
+          });
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,
@@ -271,7 +286,8 @@ export class CoreHost {
           });
           this.control?.sendReady();
         },
-        getActiveRunsCount: () => this.systemService.getActiveJobCount(),
+        getActiveRunsCount: () =>
+          this.systemService.getActiveJobCount() + this.chatService.getActiveRunCount(),
         onShutdown: async () => {
           await this.shutdown();
         },

@@ -271,6 +271,60 @@ export class MessagesRepo {
     return rows.map(mapMessage);
   }
 
+  getById(id: string): MessageRecord | null {
+    const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as
+      MessageRow | undefined;
+    return row ? mapMessage(row) : null;
+  }
+
+  /**
+   * Deletes `fromMessageId` and every message after it in the same thread (used by regenerate &
+   * edit-and-resend). Invalidates any summary covering deleted messages and removes safe
+   * attachment files inside `attachmentsDir`.
+   */
+  deleteFrom(threadId: string, fromMessageId: string, attachmentsDir?: string): number {
+    const attachmentPaths: string[] = [];
+    let removedCount = 0;
+
+    withTransaction(this.db, () => {
+      const all = this.listByThread(threadId);
+      const startIndex = all.findIndex((m) => m.id === fromMessageId);
+      if (startIndex < 0) {
+        throw new CoreError('NOT_FOUND', `Message not found: ${fromMessageId}`);
+      }
+      const toDelete = all.slice(startIndex);
+      removedCount = toDelete.length;
+
+      const delStmt = this.db.prepare('DELETE FROM messages WHERE id = ?');
+      for (const msg of toDelete) {
+        for (const part of msg.parts) {
+          if (part.type === 'image') {
+            attachmentPaths.push(part.path);
+          }
+        }
+        delStmt.run(msg.id);
+      }
+
+      // Immediately discard cached summary if any deleted message falls inside its range.
+      const summaryRow = this.db
+        .prepare('SELECT covered_count FROM summaries WHERE thread_id = ?')
+        .get(threadId) as { covered_count: number } | undefined;
+      if (summaryRow && Number(summaryRow.covered_count) > startIndex) {
+        this.db.prepare('DELETE FROM summaries WHERE thread_id = ?').run(threadId);
+      }
+
+      this.db.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(nowIso(), threadId);
+    });
+
+    if (attachmentsDir) {
+      for (const filePath of attachmentPaths) {
+        safeUnlinkAttachment(attachmentsDir, filePath);
+      }
+    }
+
+    return removedCount;
+  }
+
   appendUserMessage(threadId: string, parts: MessagePart[]): MessageRecord {
     return this.insert(threadId, 'user', parts, null, 'done');
   }
@@ -295,17 +349,38 @@ export class MessagesRepo {
     messageId: string,
     status: Exclude<MessageStatus, 'streaming'>,
     parts?: MessagePart[],
+    model?: string | null,
   ): void {
     const now = nowIso();
+    if (parts !== undefined && model !== undefined) {
+      this.db
+        .prepare(
+          'UPDATE messages SET parts_json = ?, status = ?, model = ?, updated_at = ? WHERE id = ?',
+        )
+        .run(JSON.stringify(parts), status, model, now, messageId);
+      return;
+    }
     if (parts !== undefined) {
       this.db
         .prepare('UPDATE messages SET parts_json = ?, status = ?, updated_at = ? WHERE id = ?')
         .run(JSON.stringify(parts), status, now, messageId);
       return;
     }
+    if (model !== undefined) {
+      this.db
+        .prepare('UPDATE messages SET status = ?, model = ?, updated_at = ? WHERE id = ?')
+        .run(status, model, now, messageId);
+      return;
+    }
     this.db
       .prepare('UPDATE messages SET status = ?, updated_at = ? WHERE id = ?')
       .run(status, now, messageId);
+  }
+
+  setModel(messageId: string, model: string): void {
+    this.db
+      .prepare('UPDATE messages SET model = ?, updated_at = ? WHERE id = ?')
+      .run(model, nowIso(), messageId);
   }
 
   /** Marks any leftover `streaming` replies from a prior crash as `failed` on startup (F-34). */

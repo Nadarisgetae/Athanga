@@ -428,10 +428,19 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       await win.webContents.executeJavaScript(
         `Array.from(document.querySelectorAll('nav button')).find(b => b.textContent?.trim() === ${JSON.stringify(label)})?.click()`,
       );
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 120));
     };
 
-    // WP-06: Keys & providers tab (default).
+    // WP-08: Chat screen opens by default.
+    await new Promise((r) => setTimeout(r, 150));
+    const hasChatDefault = (await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="chat-screen"]'))`,
+    )) as boolean;
+    check('chat-screen-default', hasChatDefault);
+
+    // Navigate to Settings -> Keys & providers for existing WP-04/WP-06 checks.
+    await clickTab('Settings');
+    await clickTab('Keys & providers');
     await new Promise((r) => setTimeout(r, 150));
     const initialKeyRows = (await win.webContents.executeJavaScript(
       `document.querySelectorAll('[data-vault-label]').length`,
@@ -625,6 +634,7 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
     win.webContents.reload();
     await reloaded;
     await waitForRendererReady(win);
+    await clickTab('Settings');
     await clickTab('System test');
 
     const coreIdAfterReload = (await win.webContents.executeJavaScript(
@@ -735,6 +745,13 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       `!document.querySelector('[data-vault-label="smoke-key"]')`,
     )) as boolean;
     check('vault-key-deleted-cleanly', vaultDeleted);
+
+    // Switch back to Chat cleanly to confirm navigation round-trip.
+    await clickTab('Chat');
+    const backToChat = (await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="chat-screen"]'))`,
+    )) as boolean;
+    check('chat-nav-roundtrip', backToChat);
   } catch (err) {
     failures.push(`smoke-exception: ${err instanceof Error ? err.message : String(err)}`);
   }

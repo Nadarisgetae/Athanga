@@ -1,6 +1,7 @@
 import type { EventMessage, ModelCatalogEntry } from '@athanga/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CoreStatus } from '../../shared/shell-types.js';
+import { ChatPanel } from './components/ChatPanel.js';
 import {
   KeysPanel,
   type GatewayKeyStatus,
@@ -11,7 +12,8 @@ import {
 import { ModelsPanel, type GatewayConfigData } from './components/ModelsPanel.js';
 import { RendererRpcClient } from './rpc-client.js';
 
-type ActiveTab = 'keys' | 'models' | 'system';
+type PrimaryView = 'chat' | 'settings';
+type SettingsTab = 'keys' | 'models' | 'system';
 
 interface ThreadItem {
   id: string;
@@ -41,13 +43,14 @@ function formatEventLine(event: EventMessage): string {
 }
 
 export function App() {
-  const [tab, setTab] = useState<ActiveTab>('keys');
+  const [view, setView] = useState<PrimaryView>('chat');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('keys');
   const [status, setStatus] = useState<CoreStatus>({ state: 'starting' });
   const [coreId, setCoreId] = useState<string | null>(null);
   const [portReady, setPortReady] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Keys & models data
+  // Keys, models, and threads data
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [dialects, setDialects] = useState<string[]>([]);
   const [vaultStatus, setVaultStatus] = useState<VaultStatusInfo | null>(null);
@@ -55,6 +58,8 @@ export function App() {
   const [gatewayStatuses, setGatewayStatuses] = useState<GatewayKeyStatus[]>([]);
   const [catalog, setCatalog] = useState<ModelCatalogEntry[]>([]);
   const [gatewayConfig, setGatewayConfig] = useState<GatewayConfigData | null>(null);
+  const [threads, setThreads] = useState<ThreadItem[]>([]);
+  const [latestThreadEvent, setLatestThreadEvent] = useState<EventMessage | null>(null);
 
   // System test tab state
   const [pingInput, setPingInput] = useState('hello');
@@ -62,7 +67,6 @@ export function App() {
   const [activeCountdownId, setActiveCountdownId] = useState<string | null>(null);
   const [events, setEvents] = useState<EventMessage[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
-  const [threads, setThreads] = useState<ThreadItem[]>([]);
   const [newThreadTitle, setNewThreadTitle] = useState('');
 
   const clientRef = useRef<RendererRpcClient | null>(null);
@@ -95,6 +99,15 @@ export function App() {
     }
   }, [refreshAll]);
 
+  const refreshThreadsOnly = useCallback(async () => {
+    if (!clientRef.current) return;
+    const threadsRes = await clientRef.current.request<{ threads: ThreadItem[] }>(
+      'threads.list',
+      {},
+    );
+    setThreads(threadsRes.result.threads);
+  }, []);
+
   useEffect(() => {
     const shell = window.athangaShell;
     let active = true;
@@ -117,6 +130,10 @@ export function App() {
       },
       onEvent: (event) => {
         if (!active) return;
+        if (event.stream.startsWith('thread:')) {
+          setLatestThreadEvent(event);
+          return;
+        }
         setEvents((prev) => [...prev.slice(-49), event]);
         if (event.type === 'done' || event.type === 'cancelled') {
           setActiveCountdownId((current) => {
@@ -255,29 +272,48 @@ export function App() {
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Settings sections">
+      <nav className="sidebar" aria-label="Main navigation">
         <div className="brand">Athanga</div>
         <button
           type="button"
-          className={tab === 'keys' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => setTab('keys')}
+          className={view === 'chat' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => setView('chat')}
         >
-          Keys &amp; providers
+          Chat
         </button>
         <button
           type="button"
-          className={tab === 'models' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => setTab('models')}
+          className={view === 'settings' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => setView('settings')}
         >
-          Models
+          Settings
         </button>
-        <button
-          type="button"
-          className={tab === 'system' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => setTab('system')}
-        >
-          System test
-        </button>
+
+        {view === 'settings' && (
+          <div className="sub-nav" aria-label="Settings sections">
+            <button
+              type="button"
+              className={settingsTab === 'keys' ? 'nav-btn active' : 'nav-btn'}
+              onClick={() => setSettingsTab('keys')}
+            >
+              Keys &amp; providers
+            </button>
+            <button
+              type="button"
+              className={settingsTab === 'models' ? 'nav-btn active' : 'nav-btn'}
+              onClick={() => setSettingsTab('models')}
+            >
+              Models
+            </button>
+            <button
+              type="button"
+              className={settingsTab === 'system' ? 'nav-btn active' : 'nav-btn'}
+              onClick={() => setSettingsTab('system')}
+            >
+              System test
+            </button>
+          </div>
+        )}
 
         <div className="status-footer">
           <div>
@@ -292,7 +328,7 @@ export function App() {
         </div>
       </nav>
 
-      <main className="content">
+      <main className={view === 'chat' ? 'content content-full' : 'content'}>
         {notice && (
           <section className="notice-box" role="status" data-testid="notice">
             {notice}
@@ -306,7 +342,24 @@ export function App() {
           </section>
         )}
 
-        {tab === 'keys' && (
+        {view === 'chat' && (
+          <ChatPanel
+            client={clientRef.current}
+            portReady={portReady}
+            threads={threads}
+            catalog={catalog}
+            hasKeys={vaultKeys.length > 0}
+            latestThreadEvent={latestThreadEvent}
+            onRefreshThreads={refreshThreadsOnly}
+            onNotice={setNotice}
+            onGoToSettings={() => {
+              setView('settings');
+              setSettingsTab('keys');
+            }}
+          />
+        )}
+
+        {view === 'settings' && settingsTab === 'keys' && (
           <KeysPanel
             client={clientRef.current}
             portReady={portReady}
@@ -317,11 +370,11 @@ export function App() {
             gatewayStatuses={gatewayStatuses}
             onRefresh={refreshActive}
             onNotice={setNotice}
-            onGoToModels={() => setTab('models')}
+            onGoToModels={() => setSettingsTab('models')}
           />
         )}
 
-        {tab === 'models' && (
+        {view === 'settings' && settingsTab === 'models' && (
           <ModelsPanel
             client={clientRef.current}
             catalog={catalog}
@@ -331,7 +384,7 @@ export function App() {
           />
         )}
 
-        {tab === 'system' && (
+        {view === 'settings' && settingsTab === 'system' && (
           <section>
             <h1>System test</h1>
             <div className="actions">

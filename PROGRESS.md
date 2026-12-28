@@ -1,14 +1,14 @@
 # PROGRESS
 
 Last updated: 2026-12-28
-Repository state: clean (WP-07 DONE, 97/97 tests + demo-context.mjs + Electron smoke PASS, tagged `wp-07-done`)
+Repository state: clean (WP-08 DONE, 104/104 tests + Electron smoke PASS, tagged `wp-08-done` — Phase 3 First Chat complete; Milestone 1 ready for user real-key demo)
 
 ## Current position
-Current WP: WP-08 · M20-A Chat mode (text)
-Stage: WAITING TO START (WP-07 closed)
+Current WP: WP-09 · M12 Permissions and safety guard
+Stage: WAITING TO START (WP-08 closed — Phase 3 complete)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-07 (and tag `wp-07-done`), then begin Stage 1 (EXPLAIN) for WP-08.
-Waiting for the user: permission to merge/push WP-07 and explain WP-08
+Next step for the AI: Wait for user permission to merge/push WP-08 (and tag `wp-08-done`), optional Milestone 1 real-key test feedback, then begin Stage 1 (EXPLAIN) for WP-09.
+Waiting for the user: permission to merge/push WP-08 and explain WP-09
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -20,7 +20,8 @@ Waiting for the user: permission to merge/push WP-07 and explain WP-08
 | WP-04 | M4 Key vault | DONE | `wp-04-done` | 2026-12-26 | 66/66 unit tests, real Windows DPAPI smoke PASS; merged & pushed. |
 | WP-05 | M5 Model Gateway | DONE | `wp-05-done` | 2026-12-28 | 86/86 tests, 4 dialects, CR-002/CR-006, demo-fake.mjs & Electron smoke PASS; merged & pushed. |
 | WP-06 | M23-A Settings: Keys & Models | DONE | `wp-06-done` | 2026-12-28 | 89/89 tests, 3-tab Settings UI, live retry/timeout config, all-models warning, Electron smoke PASS; merged & pushed. |
-| WP-07 | M6-A Context engine core | DONE | `wp-07-done` | 2026-12-28 | 97/97 tests, Migration 2 `summaries`, rolling summary + invalidation, trust gate, caps, deny-list, `CONTEXT_TOO_LARGE` switch, demo & smoke PASS. |
+| WP-07 | M6-A Context engine core | DONE | `wp-07-done` | 2026-12-28 | 97/97 tests, Migration 2 `summaries`, rolling summary + invalidation, trust gate, caps, deny-list, `CONTEXT_TOO_LARGE` switch, demo & smoke PASS; merged & pushed. |
+| WP-08 | M20-A Chat mode (text) | DONE | `wp-08-done` | 2026-12-28 | 104/104 tests, `ChatService`, `SafeMarkdown`, Chat default view, attachments, `CR-003` AI titles, Electron smoke PASS (Milestone 1 ready for real-key check). |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues
