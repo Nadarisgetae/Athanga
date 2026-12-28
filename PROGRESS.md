@@ -1,14 +1,14 @@
 # PROGRESS
 
 Last updated: 2026-12-28
-Repository state: clean (WP-08 DONE, 104/104 tests + Electron smoke PASS, tagged `wp-08-done` — Phase 3 First Chat complete; Milestone 1 ready for user real-key demo)
+Repository state: clean (WP-09 DONE, 109/109 tests + Electron smoke PASS, tagged `wp-09-done`)
 
 ## Current position
-Current WP: WP-09 · M12 Permissions and safety guard
-Stage: WAITING TO START (WP-08 closed — Phase 3 complete)
+Current WP: WP-10 · M13-A Environments: Direct, Git service, files
+Stage: WAITING TO START (WP-09 closed)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-08 (and tag `wp-08-done`), optional Milestone 1 real-key test feedback, then begin Stage 1 (EXPLAIN) for WP-09.
-Waiting for the user: permission to merge/push WP-08 and explain WP-09
+Next step for the AI: Wait for user permission to merge/push WP-09 (and tag `wp-09-done`), then begin Stage 1 (EXPLAIN) for WP-10.
+Waiting for the user: permission to merge/push WP-09 and explain WP-10
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -21,7 +21,8 @@ Waiting for the user: permission to merge/push WP-08 and explain WP-09
 | WP-05 | M5 Model Gateway | DONE | `wp-05-done` | 2026-12-28 | 86/86 tests, 4 dialects, CR-002/CR-006, demo-fake.mjs & Electron smoke PASS; merged & pushed. |
 | WP-06 | M23-A Settings: Keys & Models | DONE | `wp-06-done` | 2026-12-28 | 89/89 tests, 3-tab Settings UI, live retry/timeout config, all-models warning, Electron smoke PASS; merged & pushed. |
 | WP-07 | M6-A Context engine core | DONE | `wp-07-done` | 2026-12-28 | 97/97 tests, Migration 2 `summaries`, rolling summary + invalidation, trust gate, caps, deny-list, `CONTEXT_TOO_LARGE` switch, demo & smoke PASS; merged & pushed. |
-| WP-08 | M20-A Chat mode (text) | DONE | `wp-08-done` | 2026-12-28 | 104/104 tests, `ChatService`, `SafeMarkdown`, Chat default view, attachments, `CR-003` AI titles, Electron smoke PASS (Milestone 1 ready for real-key check). |
+| WP-08 | M20-A Chat mode (text) | DONE | `wp-08-done` | 2026-12-28 | 104/104 tests, `ChatService`, `SafeMarkdown`, Chat default view, attachments, `CR-003` AI titles, Electron smoke PASS; merged & pushed. |
+| WP-09 | M12 Permissions & safety guard | DONE | `wp-09-done` | 2026-12-28 | 109/109 tests, Migration 3 (`permission_rules`, `approvals`, `audit_log`), command splitter, taint rule, `CR-008` Direct/Docker allow-everything reach controls, approval box, Electron smoke PASS. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues
@@ -41,6 +42,7 @@ Waiting for the user: permission to merge/push WP-08 and explain WP-09
 - CR-005: `coreInstanceId` UUID on `hello`, `REPLAY_GAP`, count+byte bounded EventBus, flush batcher before terminal event, detach on port close.
 - CR-006: `reasoning` delta event, temporary 15-min `auth_paused` on `401` after 3 retries, AWS Bedrock deferred behind `registerDialect()`.
 - CR-007: `vault.setEnabled`, `vault.reorder`, `gateway.getConfig`/`setConfig`, `settings` keys, `System test` tab, no Zustand yet, show all catalog models with below-floor warning.
+- CR-008: "Allow everything" offered for both Direct and Docker (default OFF), with granular reach & access control managed in Settings → Permissions; explicit `deny` always wins.
 
 ## How to resume
 1) Read `DOCS/ATHANG_MASTER_PLAN.md`, `SKILLS FOR CODING/ANDREJ`, and this file.

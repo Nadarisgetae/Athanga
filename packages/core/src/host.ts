@@ -18,10 +18,18 @@ import {
 } from './db/repositories.js';
 import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
+import {
+  ApprovalsRepo,
+  AuditLogRepo,
+  PermissionGuard,
+  PermissionRulesRepo,
+  buildM12SecretPatterns,
+} from './permissions/index.js';
 import { Router } from './router.js';
 import type { Service } from './service.js';
 import { ChatService } from './services/chat.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
+import { PermissionsService } from './services/permissions.js';
 import { PersistenceService } from './services/persistence.js';
 import { SystemService } from './services/system.js';
 import { VaultService } from './services/vault.js';
@@ -80,10 +88,12 @@ export class CoreHost {
   readonly vaultService: VaultService;
   readonly gatewayService: GatewayService;
   readonly chatService: ChatService;
+  readonly permissionsService: PermissionsService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
   private contextEngine: ContextEngine | null = null;
+  private permissionGuard: PermissionGuard | null = null;
   private threadsRepo: ThreadsRepo | null = null;
   private messagesRepo: MessagesRepo | null = null;
   private summariesRepo: SummariesRepo | null = null;
@@ -96,7 +106,7 @@ export class CoreHost {
   private stopping = false;
 
   constructor(options: CoreHostOptions = {}) {
-    this.redactor = options.redactor ?? new Redactor();
+    this.redactor = options.redactor ?? new Redactor(buildM12SecretPatterns());
     this.ownsLogger = options.logger === undefined;
     this.logger = options.logger ?? createSilentLogger();
     this.allowLoopbackProvidersForTests = options.allowLoopbackProvidersForTests ?? false;
@@ -122,6 +132,8 @@ export class CoreHost {
     this.registerService(this.gatewayService);
     this.chatService = new ChatService();
     this.registerService(this.chatService);
+    this.permissionsService = new PermissionsService();
+    this.registerService(this.permissionsService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -134,6 +146,10 @@ export class CoreHost {
 
   getContextEngine(): ContextEngine | null {
     return this.contextEngine;
+  }
+
+  getPermissionGuard(): PermissionGuard | null {
+    return this.permissionGuard;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -276,6 +292,23 @@ export class CoreHost {
             gateway,
             contextEngine,
             attachmentsDir: opened.attachmentsDir,
+            redactor: this.redactor,
+          });
+          const permRulesRepo = new PermissionRulesRepo(opened.db);
+          const approvalsRepo = new ApprovalsRepo(opened.db);
+          const auditRepo = new AuditLogRepo(opened.db);
+          const guard = new PermissionGuard({
+            rules: permRulesRepo,
+            audit: auditRepo,
+            settings: settingsRepo,
+            redactor: this.redactor,
+          });
+          this.permissionGuard = guard;
+          this.permissionsService.attach({
+            guard,
+            rules: permRulesRepo,
+            approvals: approvalsRepo,
+            audit: auditRepo,
             redactor: this.redactor,
           });
           this.logger.info('Core started', {

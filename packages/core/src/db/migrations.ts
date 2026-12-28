@@ -115,6 +115,60 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 3,
+    name: 'permissions-and-approvals',
+    sql: `
+      -- Permission rules live exclusively in athanga.db, never in project files (M12, WP-09).
+      CREATE TABLE permission_rules (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        risk_tier TEXT NOT NULL CHECK (risk_tier IN ('read', 'read_secret', 'write', 'execute', 'network', 'mcp', 'plugin')),
+        tool_name TEXT NOT NULL,
+        pattern TEXT NOT NULL,
+        effect TEXT NOT NULL CHECK (effect IN ('allow', 'ask', 'deny')),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_permission_rules_project ON permission_rules(project_id, risk_tier);
+
+      -- Pending approvals survive reloads and restarts (F-06).
+      -- run_id FK waits for runs table in WP-17.
+      CREATE TABLE approvals (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('permission', 'plan', 'result')) DEFAULT 'permission',
+        status TEXT NOT NULL CHECK (status IN ('pending', 'allow_once', 'allow_always', 'deny')) DEFAULT 'pending',
+        project_id TEXT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        run_id TEXT NULL,
+        tool_name TEXT NOT NULL,
+        risk_tier TEXT NOT NULL CHECK (risk_tier IN ('read', 'read_secret', 'write', 'execute', 'network', 'mcp', 'plugin')),
+        target TEXT NOT NULL,
+        input_summary TEXT NOT NULL,
+        rule_pattern TEXT NULL,
+        decision_note TEXT NULL,
+        created_at TEXT NOT NULL,
+        answered_at TEXT NULL
+      );
+      CREATE INDEX idx_approvals_status ON approvals(status, created_at);
+
+      -- Complete redacted audit log of every guard decision (M12).
+      CREATE TABLE audit_log (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NULL REFERENCES projects(id) ON DELETE SET NULL,
+        run_id TEXT NULL,
+        source TEXT NOT NULL CHECK (source IN ('agent', 'chat', 'user')),
+        tool_name TEXT NOT NULL,
+        risk_tier TEXT NOT NULL,
+        target TEXT NOT NULL,
+        input_summary TEXT NOT NULL,
+        decision TEXT NOT NULL CHECK (decision IN ('allow', 'ask', 'deny', 'allow_once', 'allow_always')),
+        matched_rule_id TEXT NULL,
+        reason TEXT NOT NULL,
+        tainted INTEGER NOT NULL CHECK (tainted IN (0, 1)) DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_audit_log_created_at ON audit_log(created_at);
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {

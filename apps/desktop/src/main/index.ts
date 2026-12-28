@@ -579,6 +579,29 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       await new Promise((r) => setTimeout(r, 200));
     }
 
+    // WP-09: Permissions tab — trigger fake chained execute tool -> approval box -> Deny -> audit log.
+    await clickTab('Permissions');
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Fake Execute (chained)')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 250));
+    const approvalTargetText = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="approval-target"]')?.textContent || ''`,
+    )) as string;
+    check(
+      'approval-box-shows-exact-command',
+      approvalTargetText.includes('npm test && del /s .'),
+      approvalTargetText,
+    );
+    await win.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('[data-testid="approval-banner"] button')).find(b => b.textContent?.trim() === 'Deny')?.click()`,
+    );
+    await new Promise((r) => setTimeout(r, 250));
+    const auditText = (await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="audit-table"]')?.textContent || ''`,
+    )) as string;
+    check('audit-log-records-decision', auditText.includes('deny'), auditText);
+
     // WP-02/WP-03: System test tab.
     await clickTab('System test');
     await win.webContents.executeJavaScript(

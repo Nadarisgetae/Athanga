@@ -59,6 +59,14 @@
 - **Affects:** `packages/gateway`, `packages/core`, `apps/desktop` (`WP-06`).
 - **Status:** approved
 
+### CR-008 · 2026-12-28
+- **Requested by:** User (WP-09 Gate 1)
+- **What:** Offer the **"Allow everything"** setting for **both Direct (host) and Docker** environments (instead of Docker only), with its reach and access control managed explicitly in **Settings → Permissions** (separate toggles for `write`, `execute`, `network`, `mcp/plugin`, `secret files`, `outside project`, and `override taint`). Both default to **OFF**; enabling Direct requires explicit confirmation with a plain-text warning; explicit `deny` rules always win.
+- **Why:** User wants full control over both Direct and Docker permissions from Settings rather than locking the option to Docker only.
+- **Security note:** Direct host allow-everything removes the per-action human check on the real computer (commands can reach files/network outside the project). Default-OFF, granular scope toggles, secret/outside/taint sub-toggles defaulting to OFF, and `deny`-always-wins mitigate accidental over-granting.
+- **Affects:** `WP-09` (`M12`), `WP-16` (`M13-B`), `WP-30` (`M23-C`).
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 

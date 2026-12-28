@@ -16,4 +16,6 @@ export * from './db/database.js';
 export * from './db/migrations.js';
 export * from './db/repositories.js';
 export * from './context/index.js';
+export * from './permissions/index.js';
+export * from './services/permissions.js';
 export * from './host.js';

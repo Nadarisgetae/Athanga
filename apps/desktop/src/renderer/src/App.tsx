@@ -1,6 +1,7 @@
 import type { EventMessage, ModelCatalogEntry } from '@athanga/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CoreStatus } from '../../shared/shell-types.js';
+import { ApprovalBanner, type ApprovalItem } from './components/ApprovalBanner.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import {
   KeysPanel,
@@ -10,10 +11,16 @@ import {
   type VaultStatusInfo,
 } from './components/KeysPanel.js';
 import { ModelsPanel, type GatewayConfigData } from './components/ModelsPanel.js';
+import {
+  PermissionsPanel,
+  type AllowEverythingConfigData,
+  type AuditLogItem,
+  type PermissionRuleItem,
+} from './components/PermissionsPanel.js';
 import { RendererRpcClient } from './rpc-client.js';
 
 type PrimaryView = 'chat' | 'settings';
-type SettingsTab = 'keys' | 'models' | 'system';
+type SettingsTab = 'keys' | 'models' | 'permissions' | 'system';
 
 interface ThreadItem {
   id: string;
@@ -60,6 +67,10 @@ export function App() {
   const [gatewayConfig, setGatewayConfig] = useState<GatewayConfigData | null>(null);
   const [threads, setThreads] = useState<ThreadItem[]>([]);
   const [latestThreadEvent, setLatestThreadEvent] = useState<EventMessage | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState<ApprovalItem[]>([]);
+  const [allowEverything, setAllowEverything] = useState<AllowEverythingConfigData | null>(null);
+  const [permissionRules, setPermissionRules] = useState<PermissionRuleItem[]>([]);
+  const [auditEntries, setAuditEntries] = useState<AuditLogItem[]>([]);
 
   // System test tab state
   const [pingInput, setPingInput] = useState('hello');
@@ -72,16 +83,31 @@ export function App() {
   const clientRef = useRef<RendererRpcClient | null>(null);
 
   const refreshAll = useCallback(async (client: RendererRpcClient) => {
-    const [provRes, statusRes, keysRes, gwStatusRes, catRes, cfgRes, threadsRes] =
-      await Promise.all([
-        client.request<{ providers: ProviderSummary[]; dialects: string[] }>('providers.list', {}),
-        client.request<VaultStatusInfo>('vault.status', {}),
-        client.request<{ keys: VaultKeyItem[] }>('vault.list', {}),
-        client.request<{ keys: GatewayKeyStatus[] }>('gateway.status', {}),
-        client.request<{ models: ModelCatalogEntry[] }>('gateway.catalog', {}),
-        client.request<GatewayConfigData>('gateway.getConfig', {}),
-        client.request<{ threads: ThreadItem[] }>('threads.list', {}),
-      ]);
+    const [
+      provRes,
+      statusRes,
+      keysRes,
+      gwStatusRes,
+      catRes,
+      cfgRes,
+      threadsRes,
+      approvalsRes,
+      permCfgRes,
+      permRulesRes,
+      auditRes,
+    ] = await Promise.all([
+      client.request<{ providers: ProviderSummary[]; dialects: string[] }>('providers.list', {}),
+      client.request<VaultStatusInfo>('vault.status', {}),
+      client.request<{ keys: VaultKeyItem[] }>('vault.list', {}),
+      client.request<{ keys: GatewayKeyStatus[] }>('gateway.status', {}),
+      client.request<{ models: ModelCatalogEntry[] }>('gateway.catalog', {}),
+      client.request<GatewayConfigData>('gateway.getConfig', {}),
+      client.request<{ threads: ThreadItem[] }>('threads.list', {}),
+      client.request<{ approvals: ApprovalItem[] }>('approvals.list', { status: 'pending' }),
+      client.request<{ allowEverything: AllowEverythingConfigData }>('permissions.getConfig', {}),
+      client.request<{ rules: PermissionRuleItem[] }>('permissions.listRules', {}),
+      client.request<{ entries: AuditLogItem[] }>('permissions.listAudit', { limit: 100 }),
+    ]);
 
     setProviders(provRes.result.providers);
     setDialects(provRes.result.dialects);
@@ -91,6 +117,10 @@ export function App() {
     setCatalog(catRes.result.models);
     setGatewayConfig(cfgRes.result);
     setThreads(threadsRes.result.threads);
+    setPendingApprovals(approvalsRes.result.approvals);
+    setAllowEverything(permCfgRes.result.allowEverything);
+    setPermissionRules(permRulesRes.result.rules);
+    setAuditEntries(auditRes.result.entries);
   }, []);
 
   const refreshActive = useCallback(async () => {
@@ -124,12 +154,19 @@ export function App() {
         void client.subscribe('system').catch((err) => {
           setNotice(`Subscribe error: ${JSON.stringify(err)}`);
         });
+        void client.subscribe('approvals').catch((err) => {
+          setNotice(`Approvals subscribe error: ${JSON.stringify(err)}`);
+        });
         void refreshAll(client).catch((err) => {
           setNotice(`Load error: ${JSON.stringify(err)}`);
         });
       },
       onEvent: (event) => {
         if (!active) return;
+        if (event.stream === 'approvals') {
+          void refreshAll(client).catch(() => {});
+          return;
+        }
         if (event.stream.startsWith('thread:')) {
           setLatestThreadEvent(event);
           return;
@@ -307,6 +344,13 @@ export function App() {
             </button>
             <button
               type="button"
+              className={settingsTab === 'permissions' ? 'nav-btn active' : 'nav-btn'}
+              onClick={() => setSettingsTab('permissions')}
+            >
+              Permissions
+            </button>
+            <button
+              type="button"
               className={settingsTab === 'system' ? 'nav-btn active' : 'nav-btn'}
               onClick={() => setSettingsTab('system')}
             >
@@ -329,6 +373,13 @@ export function App() {
       </nav>
 
       <main className={view === 'chat' ? 'content content-full' : 'content'}>
+        <ApprovalBanner
+          client={clientRef.current}
+          approvals={pendingApprovals}
+          onAnswered={refreshActive}
+          onNotice={setNotice}
+        />
+
         {notice && (
           <section className="notice-box" role="status" data-testid="notice">
             {notice}
@@ -379,6 +430,17 @@ export function App() {
             client={clientRef.current}
             catalog={catalog}
             config={gatewayConfig}
+            onRefresh={refreshActive}
+            onNotice={setNotice}
+          />
+        )}
+
+        {view === 'settings' && settingsTab === 'permissions' && (
+          <PermissionsPanel
+            client={clientRef.current}
+            allowEverything={allowEverything}
+            rules={permissionRules}
+            auditEntries={auditEntries}
             onRefresh={refreshActive}
             onNotice={setNotice}
           />

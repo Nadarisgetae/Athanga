@@ -15,7 +15,7 @@ Forward-only numbered migrations run inside a transaction after an atomic `VACUU
 | `provider_keys` (metadata only, **no secrets**) | M4 | M4 | WP-03 |
 | `usage` (`key_id`, `attempt`, `outcome`, `latency_ms`) | M5 | M5 | WP-03 |
 | `summaries` (`thread_id`-scoped; `run_id` deferred to WP-17) | M6 | M6 | WP-07 |
-| `permission_rules`, `audit_log`, `approvals` | M12 | M12, M17, M18 | WP-09 |
+| `permission_rules`, `audit_log`, `approvals` (`kind`: `permission`/`plan`/`result`) | M12 | M12, M17, M18 | WP-09 |
 | `scope_rules` | M11 | M11 | WP-12 |
 | `mcp_servers` | M9 | M9 | WP-13 |
 | `plugin_installs` | M10 | M10 | WP-14 |

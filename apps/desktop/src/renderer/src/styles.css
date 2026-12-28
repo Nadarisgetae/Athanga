@@ -421,3 +421,26 @@ button:disabled {
   align-items: flex-end;
   gap: 8px;
 }
+
+.approval-banner {
+  border: 2px solid #000000;
+  padding: 10px 12px;
+  margin: 8px 12px;
+  background: #ffffff;
+}
+
+.approval-item {
+  border-top: 1px solid #000000;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.approval-target {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13px;
+  border: 1px solid #000000;
+  padding: 6px 8px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
