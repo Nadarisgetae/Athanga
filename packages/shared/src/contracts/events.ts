@@ -30,6 +30,10 @@ export const gatewayEventSchema = z.discriminatedUnion('type', [
     delta: z.string(),
   }),
   z.strictObject({
+    type: z.literal('reasoning'),
+    delta: z.string(),
+  }),
+  z.strictObject({
     type: z.literal('toolCall'),
     id: z.string().min(1),
     name: z.string().min(1),

@@ -1,0 +1,22 @@
+{
+  "name": "@athanga/gateway",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@athanga/shared": "workspace:*",
+    "ajv": "8.20.0",
+    "jsonrepair": "3.15.0",
+    "zod": "4.6.7"
+  }
+}

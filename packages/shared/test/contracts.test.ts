@@ -111,6 +111,9 @@ describe('shared contracts', () => {
       gatewayEventSchema.safeParse({ type: 'retry', attempt: 2, max: 3, reason: 'timeout' })
         .success,
     ).toBe(true);
+    expect(gatewayEventSchema.safeParse({ type: 'reasoning', delta: 'thinking...' }).success).toBe(
+      true,
+    );
     expect(gatewayEventSchema.safeParse({ type: 'reset' }).success).toBe(true);
     expect(
       gatewayEventSchema.safeParse({ type: 'switched', from: 'a/m1', to: 'b/m2' }).success,

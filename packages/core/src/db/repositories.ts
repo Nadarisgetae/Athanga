@@ -467,3 +467,214 @@ export class ProviderKeysRepo {
     this.db.prepare('DELETE FROM provider_keys').run();
   }
 }
+
+export interface ProviderRecord {
+  id: string;
+  name: string;
+  format: string;
+  baseUrl: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ProviderRow {
+  id: string;
+  name: string;
+  format: string;
+  base_url: string;
+  enabled: number;
+  config_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapProvider(row: ProviderRow): ProviderRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    format: row.format,
+    baseUrl: row.base_url,
+    enabled: row.enabled === 1,
+    config: JSON.parse(row.config_json) as Record<string, unknown>,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Repository for provider definitions including user-added custom providers (M5). */
+export class ProvidersRepo {
+  private readonly db: DatabaseSync;
+
+  constructor(db: DatabaseSync) {
+    this.db = db;
+  }
+
+  upsert(input: {
+    id: string;
+    name: string;
+    format: string;
+    baseUrl: string;
+    enabled?: boolean | undefined;
+    config?: Record<string, unknown> | undefined;
+  }): ProviderRecord {
+    const now = nowIso();
+    const enabled = input.enabled === false ? 0 : 1;
+    const configJson = JSON.stringify(input.config ?? {});
+    this.db
+      .prepare(
+        `INSERT INTO providers (id, name, format, base_url, enabled, config_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           format = excluded.format,
+           base_url = excluded.base_url,
+           enabled = excluded.enabled,
+           config_json = excluded.config_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(input.id, input.name, input.format, input.baseUrl, enabled, configJson, now, now);
+    return this.getById(input.id)!;
+  }
+
+  getById(id: string): ProviderRecord | null {
+    const row = this.db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as
+      | ProviderRow
+      | undefined;
+    return row ? mapProvider(row) : null;
+  }
+
+  list(): ProviderRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM providers ORDER BY name ASC, id ASC')
+      .all() as unknown as ProviderRow[];
+    return rows.map(mapProvider);
+  }
+
+  delete(id: string): boolean {
+    const result = this.db.prepare('DELETE FROM providers WHERE id = ?').run(id);
+    return result.changes > 0;
+  }
+}
+
+export interface UsageRecord {
+  id: string;
+  keyId: string | null;
+  providerId: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  attempt: number;
+  outcome: string;
+  latencyMs: number;
+  createdAt: string;
+}
+
+interface UsageRow {
+  id: string;
+  key_id: string | null;
+  provider_id: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  attempt: number;
+  outcome: string;
+  latency_ms: number;
+  created_at: string;
+}
+
+function mapUsage(row: UsageRow): UsageRecord {
+  return {
+    id: row.id,
+    keyId: row.key_id,
+    providerId: row.provider_id,
+    model: row.model,
+    inputTokens: row.input_tokens,
+    outputTokens: row.output_tokens,
+    attempt: row.attempt,
+    outcome: row.outcome,
+    latencyMs: row.latency_ms,
+    createdAt: row.created_at,
+  };
+}
+
+/** Usage ledger repository recording every gateway attempt including failures (F-35). */
+export class UsageRepo {
+  private readonly db: DatabaseSync;
+
+  constructor(db: DatabaseSync) {
+    this.db = db;
+  }
+
+  record(input: {
+    keyId: string | null;
+    providerId: string;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    attempt: number;
+    outcome: string;
+    latencyMs: number;
+  }): UsageRecord {
+    const id = newId();
+    const createdAt = nowIso();
+    this.db
+      .prepare(
+        `INSERT INTO usage (id, key_id, provider_id, model, input_tokens, output_tokens, attempt, outcome, latency_ms, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.keyId,
+        input.providerId,
+        input.model,
+        Math.max(0, Math.floor(input.inputTokens)),
+        Math.max(0, Math.floor(input.outputTokens)),
+        Math.max(1, Math.floor(input.attempt)),
+        input.outcome,
+        Math.max(0, Math.floor(input.latencyMs)),
+        createdAt,
+      );
+    return {
+      id,
+      keyId: input.keyId,
+      providerId: input.providerId,
+      model: input.model,
+      inputTokens: Math.max(0, Math.floor(input.inputTokens)),
+      outputTokens: Math.max(0, Math.floor(input.outputTokens)),
+      attempt: Math.max(1, Math.floor(input.attempt)),
+      outcome: input.outcome,
+      latencyMs: Math.max(0, Math.floor(input.latencyMs)),
+      createdAt,
+    };
+  }
+
+  /** Sums requests & tokens used per key since `sinceIso` (for quota ranking & status). */
+  summarizeByKeySince(
+    sinceIso: string,
+  ): Array<{ keyId: string; requests: number; tokens: number }> {
+    const rows = this.db
+      .prepare(
+        `SELECT key_id AS keyId,
+                COUNT(*) AS requests,
+                COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens
+         FROM usage
+         WHERE key_id IS NOT NULL AND created_at >= ?
+         GROUP BY key_id`,
+      )
+      .all(sinceIso) as unknown as Array<{ keyId: string; requests: number; tokens: number }>;
+    return rows.map((r) => ({
+      keyId: r.keyId,
+      requests: Number(r.requests),
+      tokens: Number(r.tokens),
+    }));
+  }
+
+  listRecent(limit = 100): UsageRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM usage ORDER BY created_at DESC LIMIT ?')
+      .all(limit) as unknown as UsageRow[];
+    return rows.map(mapUsage);
+  }
+}

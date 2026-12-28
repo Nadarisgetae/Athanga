@@ -39,6 +39,15 @@
 - **Affects:** `packages/shared`, `packages/core`, `apps/desktop` (`WP-02`).
 - **Status:** approved
 
+### CR-006 · 2026-12-26
+- **Requested by:** User (WP-05 3-layer universal dialect architecture)
+- **What:**
+  - Add optional `{ type: 'reasoning', delta: string }` event variant to `gatewayEventSchema`.
+  - On `401` after 3 retries (`CR-002`), place key in temporary **`auth_paused`** cooldown (15 min) instead of permanently disabling `enabled` in SQLite.
+  - Defer native AWS Bedrock (SigV4 + binary eventstream) behind the `DialectPlugin` slot.
+- **Affects:** `packages/shared`, `packages/gateway`, `packages/core` (`WP-05`).
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 
@@ -66,6 +75,13 @@ Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-1
 | `@types/react` / `@types/react-dom` | `19.3.3` / `19.3.0` | 2026-11-25 / 2026-09-09 | MIT | React types. |
 | `electron-builder` | `26.18.1` | 2026-10-26 | MIT | Dev-only packager. `pnpm audit` reports 25 transitive advisories in `tar`/`minimatch`/`semver` under `app-builder-lib` (0 in runtime deps). Revisit at `WP-33`. |
 | `@electron/fuses` | `2.1.3` | 2026-06-29 | MIT | Release-build Electron security fuses. |
+
+### WP-05 packages (verified `2026-12-26`, cutoff `2026-12-12`)
+| Package | Pinned version | Release date | License | Notes |
+|---|---|---|---|---|
+| `jsonrepair` | `3.15.0` | 2026-07-03 | ISC | Fixes common malformed LLM JSON in tool-call arguments. |
+| `ajv` | `8.20.0` | 2026-04-24 | MIT | Validates tool-call arguments against JSON Schema (`F-17`). |
+| `openai` / `@anthropic-ai/sdk` | *(skipped)* | — | — | Using plain `fetch` + shared SSE parser across all dialects so vendor fields like Gemini `extra_content.google.thought_signature` are never stripped. |
 
 ## Suggestions parked for later
 - Consider upgrading local Node.js from `v25.1.0` to **Node 26 LTS** before `WP-03` (`better-sqlite3`) and `WP-21` (`node-pty`).

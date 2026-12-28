@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@athanga/gateway": "workspace:*",
     "@athanga/shared": "workspace:*",
     "zod": "4.6.7"
   }
