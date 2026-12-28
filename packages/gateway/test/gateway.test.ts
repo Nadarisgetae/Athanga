@@ -382,4 +382,85 @@ describe('ModelGateway', () => {
     const res = await gw.complete({ prefix: 'function f() { ', suffix: ' }' });
     expect(res).toEqual({ text: 'return 42;', model: 'codestral-test', provider: 'fim' });
   });
+
+  it('skips retries and key cooldown on CONTEXT_TOO_LARGE and prefers a larger model', async () => {
+    const pSmall = await startFakeProvider({ kind: 'ok', chunks: ['too small'] });
+    const pMid = await startFakeProvider({ kind: 'ok', chunks: ['also small'] });
+    const pLarge = await startFakeProvider({ kind: 'ok', chunks: ['fits large'] });
+    servers.push(pSmall, pMid, pLarge);
+
+    const providers = new Map([
+      ['small', makeProvider('small', `${pSmall.url}/v1`)],
+      ['mid', makeProvider('mid', `${pMid.url}/v1`)],
+      ['large', makeProvider('large', `${pLarge.url}/v1`)],
+    ]);
+
+    const gw = new ModelGateway(
+      {
+        allowLoopbackForTests: true,
+        waitFn: async () => {},
+        listKeys: () => [
+          makeKey('kSmall', 'small', 0),
+          makeKey('kMid', 'mid', 1),
+          makeKey('kLarge', 'large', 2),
+        ],
+        getSecret: async () => 'fake',
+        getProvider: (id) => providers.get(id),
+        listProviders: () => Array.from(providers.values()),
+        recordUsage: () => {},
+        priorityModels: { fast: 'small/m-4k' },
+      },
+      new ModelCatalog([
+        makeModel('small', 'm-4k', 'good', { rpd: 10 }, { contextTokens: 4_000 }),
+        makeModel('mid', 'm-4k-b', 'good', { rpd: 100 }, { contextTokens: 4_000 }),
+        makeModel('large', 'm-32k', 'good', { rpd: 50 }, { contextTokens: 32_000 }),
+      ]),
+    );
+
+    const buildAttempts: string[] = [];
+    const events = await collect(
+      gw.chat({
+        task: 'fast',
+        build: async (m) => {
+          buildAttempts.push(m.model);
+          if (m.contextTokens < 16_000) {
+            const err = Object.assign(new Error(`Need 16000, have ${m.contextTokens}`), {
+              code: 'CONTEXT_TOO_LARGE',
+            });
+            throw err;
+          }
+          return {
+            model: m.model,
+            messages: [{ role: 'user', parts: [{ type: 'text', text: 'big prompt' }] }],
+          };
+        },
+      }),
+    );
+
+    expect(buildAttempts).toEqual(['m-4k', 'm-32k']); // skipped mid (4k) to pick large (32k) first
+    expect(pSmall.requests).toHaveLength(0);
+    expect(pMid.requests).toHaveLength(0);
+    expect(pLarge.requests).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'retry')).toHaveLength(0);
+    expect(events.some((e) => e.type === 'switched' && e.to === 'large/m-32k')).toBe(true);
+    expect(events.some((e) => e.type === 'text' && e.delta === 'fits large')).toBe(true);
+    expect(gw.status().find((s) => s.keyId === 'kSmall')?.state).toBe('ready');
+
+    // When no model is large enough, surface CONTEXT_TOO_LARGE directly.
+    const tooBigEvents = await collect(
+      gw.chat({
+        task: 'fast',
+        build: async () => {
+          throw Object.assign(new Error('Prompt exceeds all windows'), {
+            code: 'CONTEXT_TOO_LARGE',
+          });
+        },
+      }),
+    );
+    expect(tooBigEvents.at(-1)).toEqual({
+      type: 'error',
+      code: 'CONTEXT_TOO_LARGE',
+      message: 'Prompt exceeds all windows',
+    });
+  });
 });

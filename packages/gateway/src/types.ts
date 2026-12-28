@@ -185,7 +185,7 @@ export interface ChatNeeds {
 export interface ChatOptions {
   task: TaskClass;
   /** Rebuilds messages for each candidate model so smaller fallback models still fit (no M6 import). */
-  build: (model: ModelCatalogEntry) => CanonicalRequest;
+  build: (model: ModelCatalogEntry) => CanonicalRequest | Promise<CanonicalRequest>;
   tools?: ToolDefinition[] | undefined;
   needs?: ChatNeeds | undefined;
   /** Optional explicit model (`modelId` or `provider/modelId`). */

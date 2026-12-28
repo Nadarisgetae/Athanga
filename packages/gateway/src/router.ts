@@ -71,6 +71,15 @@ function defaultWait(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function isContextTooLargeError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'CONTEXT_TOO_LARGE'
+  );
+}
+
 function matchesModelSpec(entry: ModelCatalogEntry, spec: string): boolean {
   return entry.model === spec || `${entry.provider}/${entry.model}` === spec;
 }
@@ -264,9 +273,14 @@ export class ModelGateway {
     }
 
     const tried: string[] = [];
+    const remaining = [...candidates];
     let lastLabel: string | null = null;
+    let lastTooLargeMessage: string | null = null;
+    let sawContextTooLarge = false;
+    let sawProviderFailure = false;
 
-    for (const candidate of candidates) {
+    while (remaining.length > 0) {
+      const candidate = remaining.shift()!;
       if (options.signal?.aborted) {
         yield { type: 'error', code: 'CANCELLED', message: 'Request cancelled' };
         return;
@@ -285,6 +299,7 @@ export class ModelGateway {
       try {
         apiKey = await this.deps.getSecret(candidate.key.id);
       } catch {
+        sawProviderFailure = true;
         tried.push(`${label} (vault unavailable)`);
         continue;
       }
@@ -293,6 +308,7 @@ export class ModelGateway {
       try {
         validateProviderBaseUrl(candidate.provider.baseUrl, this.deps.allowLoopbackForTests);
       } catch {
+        sawProviderFailure = true;
         tried.push(`${label} (insecure URL rejected)`);
         continue;
       }
@@ -307,6 +323,7 @@ export class ModelGateway {
         }
         if (this.now() >= deadline) {
           candidateFailed = true;
+          sawProviderFailure = true;
           lastOutcome = 'max_total_wait';
           break;
         }
@@ -324,10 +341,34 @@ export class ModelGateway {
         let streamError: Error | null = null;
         let sawDone = false;
 
+        let canonicalReq: CanonicalRequest;
+        try {
+          canonicalReq = await options.build(candidate.model);
+        } catch (buildErr) {
+          if (isContextTooLargeError(buildErr)) {
+            // Skip retries and do NOT pause the key; prefer larger-context candidates next.
+            sawContextTooLarge = true;
+            lastTooLargeMessage =
+              buildErr instanceof Error
+                ? buildErr.message
+                : 'Latest message exceeds model context window';
+            const minTokens = candidate.model.contextTokens;
+            const larger = remaining.filter((c) => c.model.contextTokens > minTokens);
+            const others = remaining.filter((c) => c.model.contextTokens <= minTokens);
+            remaining.length = 0;
+            remaining.push(...larger, ...others);
+            tried.push(`${label} (context too large)`);
+            break;
+          }
+          sawProviderFailure = true;
+          candidateFailed = true;
+          lastOutcome = buildErr instanceof Error ? buildErr.message : String(buildErr);
+          break;
+        }
+
         yield { type: 'start', provider: candidate.provider.id, model: candidate.model.model };
 
         try {
-          const canonicalReq = options.build(candidate.model);
           if (options.tools && options.tools.length > 0 && !canonicalReq.tools) {
             canonicalReq.tools = options.tools;
           }
@@ -511,8 +552,18 @@ export class ModelGateway {
       }
 
       if (candidateFailed) {
+        sawProviderFailure = true;
         tried.push(`${label} (${lastOutcome})`);
       }
+    }
+
+    if (sawContextTooLarge && !sawProviderFailure) {
+      yield {
+        type: 'error',
+        code: 'CONTEXT_TOO_LARGE',
+        message: lastTooLargeMessage ?? 'Request exceeds every available model context window.',
+      };
+      return;
     }
 
     const earliest = this.getEarliestCooldownIso();
@@ -612,7 +663,7 @@ export class ModelGateway {
     error: string,
   ): Promise<string | null> {
     try {
-      const baseReq = options.build(candidate.model);
+      const baseReq = await options.build(candidate.model);
       const repairReq: CanonicalRequest = {
         ...baseReq,
         model: candidate.model.model,
