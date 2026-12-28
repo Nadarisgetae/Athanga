@@ -15,7 +15,9 @@
     "@athanga/core": "workspace:*",
     "@athanga/shared": "workspace:*",
     "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "react-dom": "19.2.9",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@electron/fuses": "2.1.3",

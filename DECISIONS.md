@@ -94,6 +94,13 @@ Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-1
 | `ajv` | `8.20.0` | 2026-04-24 | MIT | Validates tool-call arguments against JSON Schema (`F-17`). |
 | `openai` / `@anthropic-ai/sdk` | *(skipped)* | — | — | Using plain `fetch` + shared SSE parser across all dialects so vendor fields like Gemini `extra_content.google.thought_signature` are never stripped. |
 
+### WP-08 packages (verified `2026-12-28`, cutoff `2026-12-14`)
+| Package | Pinned version | Release date | License | Notes |
+|---|---|---|---|---|
+| `react-markdown` | `10.1.0` | 2025-03-07 | MIT | React 19 compatible; renders Markdown to native React AST (no raw HTML, no `dangerouslySetInnerHTML`). Wrap in a container div (`className` prop removed in v10). |
+| `remark-gfm` | `4.0.1` | 2025-02-10 | MIT | Official GFM plugin for `react-markdown@10` (tables, strikethrough, task lists). |
+| `marked` + `DOMPurify` | *(skipped)* | — | — | Rejected in favor of native React AST rendering (no HTML string round-trip). |
+
 ## Suggestions parked for later
 - Consider upgrading local Node.js from `v25.1.0` to **Node 26 LTS** before `WP-03` (`better-sqlite3`) and `WP-21` (`node-pty`).
 - Consider adding Turborepo only if multi-package build/test times become noticeably slow.
