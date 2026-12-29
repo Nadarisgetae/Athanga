@@ -212,6 +212,37 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_mcp_servers_source ON mcp_servers(source);
     `,
   },
+  {
+    version: 6,
+    name: 'plugin_installs',
+    sql: `
+      CREATE TABLE plugin_installs (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        display_name TEXT NULL,
+        version TEXT NOT NULL,
+        version_source TEXT NOT NULL CHECK (version_source IN ('manifest', 'content_hash')),
+        description TEXT NOT NULL DEFAULT '',
+        content_hash TEXT NOT NULL,
+        approved_hash TEXT NULL,
+        install_path TEXT NOT NULL,
+        source_kind TEXT NOT NULL CHECK (source_kind IN ('grant', 'project')),
+        source_label TEXT NOT NULL,
+        manifest_json TEXT NOT NULL,
+        skills_json TEXT NOT NULL DEFAULT '[]',
+        commands_json TEXT NOT NULL DEFAULT '[]',
+        agent_files_json TEXT NOT NULL DEFAULT '[]',
+        mcp_server_ids_json TEXT NOT NULL DEFAULT '[]',
+        unsupported_json TEXT NOT NULL DEFAULT '[]',
+        warnings_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL CHECK (status IN ('installed', 'broken')) DEFAULT 'installed',
+        last_error TEXT NULL,
+        installed_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_plugin_installs_status ON plugin_installs(status);
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {
