@@ -24,4 +24,6 @@ export * from './tools/index.js';
 export * from './services/tools.js';
 export * from './scopes/index.js';
 export * from './services/scopes.js';
+export * from './mcp/index.js';
+export * from './services/mcp.js';
 export * from './host.js';

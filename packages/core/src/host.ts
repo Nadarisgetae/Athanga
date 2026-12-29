@@ -19,6 +19,7 @@ import {
 import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
 import { EnvManager } from './env/manager.js';
+import { McpManager, McpServersRepo } from './mcp/index.js';
 import {
   ApprovalsRepo,
   AuditLogRepo,
@@ -26,12 +27,13 @@ import {
   PermissionRulesRepo,
   buildM12SecretPatterns,
 } from './permissions/index.js';
-import { Router } from './router.js';
+import { CoreError, Router } from './router.js';
 import type { Service } from './service.js';
 import { ProjectConfigLoader, ScopeResolver, ScopeRulesRepo } from './scopes/index.js';
 import { ChatService } from './services/chat.js';
 import { EnvService } from './services/env.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
+import { McpService } from './services/mcp.js';
 import { PermissionsService } from './services/permissions.js';
 import { ScopesService } from './services/scopes.js';
 import { ToolsService } from './services/tools.js';
@@ -98,6 +100,7 @@ export class CoreHost {
   readonly envService: EnvService;
   readonly toolsService: ToolsService;
   readonly scopesService: ScopesService;
+  readonly mcpService: McpService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
@@ -106,6 +109,7 @@ export class CoreHost {
   private envManager: EnvManager | null = null;
   private toolRegistry: ToolRegistry | null = null;
   private scopeResolver: ScopeResolver | null = null;
+  private mcpManager: McpManager | null = null;
   private threadsRepo: ThreadsRepo | null = null;
   private messagesRepo: MessagesRepo | null = null;
   private summariesRepo: SummariesRepo | null = null;
@@ -152,6 +156,8 @@ export class CoreHost {
     this.registerService(this.toolsService);
     this.scopesService = new ScopesService();
     this.registerService(this.scopesService);
+    this.mcpService = new McpService();
+    this.registerService(this.mcpService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -180,6 +186,10 @@ export class CoreHost {
 
   getScopeResolver(): ScopeResolver | null {
     return this.scopeResolver;
+  }
+
+  getMcpManager(): McpManager | null {
+    return this.mcpManager;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -426,6 +436,28 @@ export class CoreHost {
               ? { allowed: first.enabled, reason: first.reason }
               : { allowed: false, reason: 'off: unknown tool' };
           });
+
+          const mcpRepo = new McpServersRepo(opened.db);
+          const mcpManager = new McpManager({
+            repo: mcpRepo,
+            projects: projectsLookupRepo,
+            scopeResolver,
+            registry: toolRegistry,
+            redactor: this.redactor,
+            bus: this.bus,
+            allowLoopbackForTests: this.allowLoopbackProvidersForTests,
+            resolveSecret: async (name) => {
+              const match = keysRepo.list().find((k) => k.label === name || k.id === name);
+              if (!match) {
+                throw new CoreError('NOT_FOUND', `Secret "${name}" not found in vault.`);
+              }
+              return vaultStore.getSecret(match.id);
+            },
+            getOAuthToken: (serverId) => vaultStore.getOAuthToken(serverId),
+          });
+          mcpManager.loadExistingServers();
+          this.mcpManager = mcpManager;
+          this.mcpService.attach(mcpManager);
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,

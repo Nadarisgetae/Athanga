@@ -187,6 +187,31 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_scope_rules_lookup ON scope_rules(level, scope_id);
     `,
   },
+  {
+    version: 5,
+    name: 'mcp-servers',
+    sql: `
+      -- MCP server configurations & command approval fingerprints (M9, WP-13, F-37).
+      -- Secrets are stored as \${NAME} references only; plaintext secrets live exclusively in vault.json.
+      CREATE TABLE mcp_servers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        source TEXT NOT NULL DEFAULT 'global',
+        transport TEXT NOT NULL CHECK (transport IN ('stdio', 'http', 'sse')),
+        config_json TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        approved_fingerprint TEXT NULL,
+        state TEXT NOT NULL CHECK (state IN ('stopped', 'starting', 'ready', 'needs_login', 'failed', 'unapproved')) DEFAULT 'unapproved',
+        cached_tools_json TEXT NOT NULL DEFAULT '[]',
+        last_error TEXT NULL,
+        stderr_tail TEXT NULL,
+        allow_loopback_http INTEGER NOT NULL CHECK (allow_loopback_http IN (0, 1)) DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_mcp_servers_source ON mcp_servers(source);
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {
