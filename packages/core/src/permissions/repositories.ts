@@ -311,11 +311,51 @@ export class AuditLogRepo {
     };
   }
 
-  listRecent(limit = 100): AuditLogRecord[] {
-    const safeLimit = Math.min(500, Math.max(1, Math.floor(limit)));
+  listRecent(limit = 200): AuditLogRecord[] {
+    const safeLimit = Math.min(200, Math.max(1, Math.floor(limit)));
     const rows = this.db
-      .prepare('SELECT * FROM audit_log ORDER BY created_at DESC LIMIT ?')
+      .prepare('SELECT * FROM audit_log ORDER BY created_at DESC, rowid DESC LIMIT ?')
       .all(safeLimit) as unknown as AuditRow[];
     return rows.map(mapAudit);
+  }
+
+  query(options: {
+    limit?: number | undefined;
+    offset?: number | undefined;
+    decision?: 'allow' | 'ask' | 'deny' | undefined;
+    query?: string | undefined;
+  }): { entries: AuditLogRecord[]; hasMore: boolean; nextOffset: number | null } {
+    const safeLimit = Math.min(200, Math.max(1, Math.floor(options.limit ?? 200)));
+    const safeOffset = Math.max(0, Math.floor(options.offset ?? 0));
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (options.decision) {
+      where.push('decision = ?');
+      params.push(options.decision);
+    }
+    const q = (options.query ?? '').trim();
+    if (q.length > 0) {
+      const pattern = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
+      where.push(
+        "(tool_name LIKE ? ESCAPE '\\' OR target LIKE ? ESCAPE '\\' OR reason LIKE ? ESCAPE '\\')",
+      );
+      params.push(pattern, pattern, pattern);
+    }
+
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM audit_log ${whereSql} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, safeLimit + 1, safeOffset) as unknown as AuditRow[];
+
+    const hasMore = rows.length > safeLimit;
+    const page = hasMore ? rows.slice(0, safeLimit) : rows;
+    return {
+      entries: page.map(mapAudit),
+      hasMore,
+      nextOffset: hasMore ? safeOffset + safeLimit : null,
+    };
   }
 }

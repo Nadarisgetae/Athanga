@@ -36,6 +36,7 @@ import { EnvService } from './services/env.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
 import { McpService } from './services/mcp.js';
 import { PluginsService } from './services/plugins.js';
+import { ProjectsReadService } from './services/projects-read.js';
 import { PermissionsService } from './services/permissions.js';
 import { ScopesService } from './services/scopes.js';
 import { ToolsService } from './services/tools.js';
@@ -104,6 +105,7 @@ export class CoreHost {
   readonly scopesService: ScopesService;
   readonly mcpService: McpService;
   readonly pluginsService: PluginsService;
+  readonly projectsReadService: ProjectsReadService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
@@ -164,6 +166,8 @@ export class CoreHost {
     this.registerService(this.mcpService);
     this.pluginsService = new PluginsService();
     this.registerService(this.pluginsService);
+    this.projectsReadService = new ProjectsReadService();
+    this.registerService(this.projectsReadService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -243,6 +247,7 @@ export class CoreHost {
           const messages = new MessagesRepo(opened.db);
           const summariesRepo = new SummariesRepo(opened.db);
           const projectsLookupRepo = new ProjectsLookupRepo(opened.db);
+          this.projectsReadService.attach(projectsLookupRepo);
           const recovered = messages.recoverInterruptedStreaming();
           this.database = opened;
           this.threadsRepo = threadsRepo;

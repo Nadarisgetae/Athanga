@@ -46,6 +46,8 @@ export interface ResolvedToolScope {
   readonly risk: ToolRisk;
   readonly enabled: boolean;
   readonly reason: string;
+  readonly parentServerId?: string | undefined;
+  readonly parentPluginId?: string | undefined;
 }
 
 export interface ScopeResolveResult {

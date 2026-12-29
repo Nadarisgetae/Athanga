@@ -114,9 +114,16 @@ export const permissionsRemoveRuleMethod = defineMethod('permissions.removeRule'
 
 export const permissionsListAuditMethod = defineMethod('permissions.listAudit', {
   params: z.strictObject({
-    limit: z.number().int().min(1).max(500).optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    offset: z.number().int().min(0).optional(),
+    decision: z.enum(['allow', 'ask', 'deny']).optional(),
+    query: z.string().max(200).optional(),
   }),
-  result: z.strictObject({ entries: z.array(auditSchema) }),
+  result: z.strictObject({
+    entries: z.array(auditSchema),
+    hasMore: z.boolean(),
+    nextOffset: z.number().int().nonnegative().nullable(),
+  }),
 });
 
 export const permissionsTestFakeToolMethod = defineMethod('permissions.testFakeTool', {
@@ -301,7 +308,12 @@ export class PermissionsService implements Service {
 
     router.register(permissionsListAuditMethod, 'M12', (params) => {
       const { h } = this.requireHandles();
-      return { entries: h.audit.listRecent(params.limit ?? 100) };
+      return h.audit.query({
+        limit: params.limit ?? 200,
+        offset: params.offset ?? 0,
+        decision: params.decision,
+        query: params.query,
+      });
     });
 
     router.register(permissionsTestFakeToolMethod, 'M12', (params) => {

@@ -40,6 +40,12 @@ export interface PermissionsPanelProps {
   allowEverything: AllowEverythingConfigData | null;
   rules: PermissionRuleItem[];
   auditEntries: AuditLogItem[];
+  auditHasMore: boolean;
+  auditDecisionFilter: 'all' | 'allow' | 'ask' | 'deny';
+  auditQuery: string;
+  auditError: string | null;
+  onAuditFilterChange: (decision: 'all' | 'allow' | 'ask' | 'deny', query: string) => void;
+  onLoadMoreAudit: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onNotice: (msg: string | null) => void;
 }
@@ -49,6 +55,12 @@ export function PermissionsPanel({
   allowEverything,
   rules,
   auditEntries,
+  auditHasMore,
+  auditDecisionFilter,
+  auditQuery,
+  auditError,
+  onAuditFilterChange,
+  onLoadMoreAudit,
   onRefresh,
   onNotice,
 }: PermissionsPanelProps) {
@@ -74,6 +86,10 @@ export function PermissionsPanel({
 
   const handleRemoveRule = async (rule: PermissionRuleItem) => {
     if (!client) return;
+    const ok = window.confirm(
+      `Delete saved permission rule?\n\n${rule.effect.toUpperCase()} · ${rule.toolName} (${rule.riskTier}) · ${rule.pattern}\nScope: ${rule.projectId ?? 'global'}`,
+    );
+    if (!ok) return;
     try {
       await client.request('permissions.removeRule', { id: rule.id });
       await onRefresh();
@@ -308,7 +324,42 @@ export function PermissionsPanel({
         </tbody>
       </table>
 
-      <h2>Audit log (latest 100)</h2>
+      <h2>Audit log (latest 200)</h2>
+      <div className="row">
+        <label>
+          Decision{' '}
+          <select
+            aria-label="Filter audit decision"
+            value={auditDecisionFilter}
+            onChange={(e) =>
+              onAuditFilterChange(e.target.value as 'all' | 'allow' | 'ask' | 'deny', auditQuery)
+            }
+          >
+            <option value="all">All</option>
+            <option value="allow">allow</option>
+            <option value="ask">ask</option>
+            <option value="deny">deny</option>
+          </select>
+        </label>
+        <label>
+          Search{' '}
+          <input
+            type="search"
+            aria-label="Filter audit search"
+            value={auditQuery}
+            onChange={(e) => onAuditFilterChange(auditDecisionFilter, e.target.value)}
+            placeholder="Tool, target, or reason…"
+          />
+        </label>
+      </div>
+      {auditError && (
+        <div className="error-box" role="alert">
+          <span>{auditError}</span>{' '}
+          <button type="button" onClick={() => void onRefresh()}>
+            Retry
+          </button>
+        </div>
+      )}
       <table className="plain-table" data-testid="audit-table">
         <thead>
           <tr>
@@ -323,7 +374,7 @@ export function PermissionsPanel({
         <tbody>
           {auditEntries.length === 0 ? (
             <tr>
-              <td colSpan={6}>No actions logged yet.</td>
+              <td colSpan={6}>No matching actions logged.</td>
             </tr>
           ) : (
             auditEntries.map((e) => (
@@ -341,6 +392,17 @@ export function PermissionsPanel({
           )}
         </tbody>
       </table>
+      {auditHasMore && (
+        <div className="row">
+          <button
+            type="button"
+            data-testid="audit-load-more"
+            onClick={() => void onLoadMoreAudit()}
+          >
+            Load more
+          </button>
+        </div>
+      )}
     </section>
   );
 }
