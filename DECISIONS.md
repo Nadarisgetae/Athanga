@@ -67,6 +67,13 @@
 - **Affects:** `WP-09` (`M12`), `WP-16` (`M13-B`), `WP-30` (`M23-C`).
 - **Status:** approved
 
+### CR-009 · 2026-12-29
+- **Requested by:** User (WP-14 Gate 1 correction)
+- **What:** Supersedes `CR-004` regarding licensing: **Athanga WILL be sold via a one-time license key (`WP-31` / `M24` restored to the roadmap)**, with no free trial / no subscription. Third-party plugin licenses therefore matter before bundling or distributing. No third-party plugins are bundled in the repo or installer (original test fixtures only).
+- **Why:** User corrected the earlier `CR-004` direction.
+- **Affects:** Restores `WP-31` (`M24`), affects `WP-33` and `WP-35` license checks, and applies commercial-license review to all bundled dependencies and plugins.
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 
@@ -120,6 +127,11 @@ Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-1
 |---|---|---|---|---|
 | `@modelcontextprotocol/client` | `2.4.0` | 2026-10-23 | Apache-2.0 | Official modular SDK v2 client (`zod ^4.2.0`, `cross-spawn`, `pkce-challenge`, `eventsource`, `jose`). `2.6.0` (2026-12-17) excluded by 14-day rule; `2.4.0` avoids `2.5.0`'s unused `@opentelemetry/api` while keeping `2.3.0`'s redirect fix. |
 | `@modelcontextprotocol/core` | `2.4.0` | 2026-10-23 | Apache-2.0 | Transitive core schema/protocol dependency of `@modelcontextprotocol/client@2.4.0`. |
+
+### WP-14 packages (verified `2026-12-29`, cutoff `2026-12-15`)
+| Package | Pinned version | Release date | License | Notes |
+|---|---|---|---|---|
+| `yaml` | `2.9.1` | 2026-09-11 | ISC | Maintained YAML parser for `SKILL.md` / `commands/*.md` frontmatter; 0 runtime dependencies, `686 KB` unpacked. `GHSA-48c2-rrv3-qjmp` / `CVE-2026-33532` (deep nesting stack overflow) patched in `2.8.3+`. Input capped at 16 KB with `maxAliasCount: 25` and `RangeError`/`YAMLParseError` caught cleanly. |
 
 ## Suggestions parked for later
 - Consider upgrading local Node.js from `v25.1.0` to **Node 26 LTS** before `WP-03` (`better-sqlite3`) and `WP-21` (`node-pty`).
