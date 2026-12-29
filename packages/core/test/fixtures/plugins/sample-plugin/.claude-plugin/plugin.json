@@ -1,0 +1,13 @@
+{
+  "name": "sample-plugin",
+  "displayName": "Sample Athanga Plugin",
+  "version": "1.0.0",
+  "description": "Original test fixture demonstrating skills, slash commands, MCP config, and unsupported parts.",
+  "license": "MIT",
+  "mcpServers": {
+    "inline-notes": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/noop-server.mjs"]
+    }
+  }
+}

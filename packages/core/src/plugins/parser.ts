@@ -43,8 +43,7 @@ export function parseMarkdownFrontmatter(raw: string, relPath: string): ParsedFr
     return { data: {}, body: raw };
   }
   const endIdx = normalized.indexOf('\n---\n', 4);
-  const eofEndIdx =
-    endIdx === -1 && normalized.endsWith('\n---') ? normalized.length - 4 : -1;
+  const eofEndIdx = endIdx === -1 && normalized.endsWith('\n---') ? normalized.length - 4 : -1;
   const closePos = endIdx !== -1 ? endIdx : eofEndIdx;
   if (closePos === -1) {
     throw new CoreError('INVALID_PARAMS', `Unclosed YAML frontmatter in "${relPath}".`);
@@ -320,7 +319,7 @@ export function parsePluginDirectory(
       const rawDesc =
         typeof data['description'] === 'string'
           ? data['description'].trim()
-          : body.trim().split('\n')[0]?.trim() ?? '';
+          : (body.trim().split('\n')[0]?.trim() ?? '');
       const desc = rawDesc.slice(0, MAX_PLUGIN_SKILL_DESC_LEN);
       const ignoredAllowedTools = toStringList(data['allowed-tools']);
       if (ignoredAllowedTools.length > 0) {
@@ -373,7 +372,7 @@ export function parsePluginDirectory(
       const rawDesc =
         typeof data['description'] === 'string'
           ? data['description'].trim()
-          : body.trim().split('\n')[0]?.trim() ?? '';
+          : (body.trim().split('\n')[0]?.trim() ?? '');
       const shellMatches = detectShellSyntax(body);
       if (shellMatches.length > 0) {
         warnings.push(
@@ -413,7 +412,8 @@ export function parsePluginDirectory(
 
   // 4. Hooks (`hooks/hooks.json` or manifest.hooks — flagged unsupported until WP-29).
   const hasHooksDir =
-    manifest?.hooks !== undefined || existsSync(toFsLongPath(join(pluginDir, 'hooks', 'hooks.json')));
+    manifest?.hooks !== undefined ||
+    existsSync(toFsLongPath(join(pluginDir, 'hooks', 'hooks.json')));
   if (hasHooksDir) {
     unsupportedParts.push({
       kind: 'hooks',

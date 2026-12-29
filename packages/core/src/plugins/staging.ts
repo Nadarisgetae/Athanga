@@ -251,7 +251,10 @@ export function hashDirectory(dirPath: string): string {
       const full = join(cur, entry);
       const lstat = lstatSync(toFsLongPath(full));
       if (lstat.isSymbolicLink()) {
-        throw new CoreError('PATH_OUTSIDE_PROJECT', `Unexpected symlink in staged plugin: ${entry}`);
+        throw new CoreError(
+          'PATH_OUTSIDE_PROJECT',
+          `Unexpected symlink in staged plugin: ${entry}`,
+        );
       }
       if (lstat.isDirectory()) {
         collect(full);
@@ -263,7 +266,9 @@ export function hashDirectory(dirPath: string): string {
 
   collect(dirPath);
   files.sort((a, b) =>
-    relative(dirPath, a).replace(/\\/g, '/').localeCompare(relative(dirPath, b).replace(/\\/g, '/')),
+    relative(dirPath, a)
+      .replace(/\\/g, '/')
+      .localeCompare(relative(dirPath, b).replace(/\\/g, '/')),
   );
 
   for (const full of files) {

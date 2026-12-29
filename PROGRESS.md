@@ -1,14 +1,14 @@
 # PROGRESS
 
 Last updated: 2026-12-29
-Repository state: WP-14 IN PROGRESS (branch `wp-14-plugin-host`)
+Repository state: clean (WP-14 DONE, 128/128 tests + demo + Electron smoke PASS, tagged `wp-14-done`)
 
 ## Current position
-Current WP: WP-14 · M10-A Plugin host (local folders)
-Stage: 5 (BUILD)
-Current task: Task 1 — CR-009 and yaml@2.9.1 dependency
-Next step for the AI: Build Tasks 1–8 per `DOCS/plans/WP-14-plugin-host.md`.
-Waiting for the user: nothing
+Current WP: WP-15 · M23-B Settings: Extensions, Scopes and Permissions screens
+Stage: WAITING TO START (WP-14 closed)
+Current task: none
+Next step for the AI: Wait for user permission to merge/push WP-14 (and tag `wp-14-done`), then begin Stage 1 (EXPLAIN) for WP-15.
+Waiting for the user: permission to merge/push WP-14 and explain WP-15
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -27,7 +27,7 @@ Waiting for the user: nothing
 | WP-11 | M8 Tool registry | DONE | `wp-11-done` | 2026-12-28 | 118/118 tests, `ToolRegistry`, 9 Claude Code–compatible tools, `@vscode/ripgrep@1.18.0`, SSRF guard, Git Bash (`-c`) / PowerShell fallback, 16k trim, demo & smoke PASS; merged & pushed. |
 | WP-12 | M11 Scope resolver | DONE | `wp-12-done` | 2026-12-28 | 122/122 tests, Migration 4 `scope_rules`, `ScopeResolver`, cached `ProjectConfigLoader` (64 KB cap + watcher invalidation), untrusted narrowing, live `ToolRegistry` gating, Electron smoke PASS; merged & pushed. |
 | WP-13 | M9 MCP client | DONE | `wp-13-done` | 2026-12-29 | 125/125 tests, Migration 5 `mcp_servers`, `@modelcontextprotocol/client@2.4.0` (Streamable HTTP + legacy HTTP+SSE + stdio verified), triple gate, fingerprint approval, OAuth PKCE, vault `oauthTokens`, 8 KB redacted stderr, Electron smoke PASS. |
-| WP-14 | M10-A Plugin host (local folders) | IN PROGRESS | — | 2026-12-29 | Approved at Gate 2 (`DOCS/plans/WP-14-plugin-host.md`). |
+| WP-14 | M10-A Plugin host (local folders) | DONE | `wp-14-done` | 2026-12-29 | 128/128 tests, Migration 6 `plugin_installs`, `yaml@2.9.1`, staging+hash+move, grant-gated inspect, read-only `Skill` tool, shell syntax blocked, dual MCP config, `/` menu in `ChatPanel`, `demo-plugins.mjs` & Electron smoke PASS. |
 | WP-31 | M24 Licensing | TODO | — | 2026-12-29 | Restored per `CR-009`: one-time license key (no free trial / no subscription). |
 
 ## Issues

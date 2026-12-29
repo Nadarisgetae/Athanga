@@ -41,7 +41,30 @@ const MAX_TEXT_CHARS = 200_000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
+interface SlashCommandItem {
+  trigger: string;
+  namespacedTrigger: string;
+  pluginId: string;
+  pluginName: string;
+  name: string;
+  description: string;
+  hasShellSyntax: boolean;
+  shadowedByBuiltin: boolean;
+  ambiguousWith: string[];
+}
+
+const BUILTIN_SLASH_COMMANDS: ReadonlyArray<{ trigger: string; description: string }> = [
+  { trigger: '/help', description: 'Show available commands' },
+  { trigger: '/new', description: 'Start a new chat thread' },
+  { trigger: '/clear', description: 'Clear current view' },
+  { trigger: '/model', description: 'Switch chat model' },
+  { trigger: '/status', description: 'Show connection status' },
+  { trigger: '/plugin', description: 'Plugin management (see Settings → Extensions in WP-15)' },
+  { trigger: '/settings', description: 'Open Settings' },
+];
+
 interface ComposerProps {
+  client: RendererRpcClient | null;
   disabled: boolean;
   isGenerating: boolean;
   onSend: (text: string, attachments: DraftAttachment[]) => Promise<void>;
@@ -53,6 +76,7 @@ interface ComposerProps {
  * Isolated composer component so typing stays responsive while long replies stream.
  */
 const ChatComposer = memo(function ChatComposer({
+  client,
   disabled,
   isGenerating,
   onSend,
@@ -61,7 +85,36 @@ const ChatComposer = memo(function ChatComposer({
 }: ComposerProps) {
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
+  const [pluginCommands, setPluginCommands] = useState<SlashCommandItem[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const slashOpen = draft.startsWith('/') && !draft.includes(' ') && !draft.includes('\n');
+
+  useEffect(() => {
+    if (!slashOpen || !client) return;
+    let active = true;
+    void client
+      .request<{ commands: SlashCommandItem[] }>('plugins.commands', {})
+      .then((res) => {
+        if (active) setPluginCommands(res.result.commands);
+      })
+      .catch(() => {
+        if (active) setPluginCommands([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slashOpen, client]);
+
+  const matchingBuiltins = slashOpen
+    ? BUILTIN_SLASH_COMMANDS.filter((c) => c.trigger.startsWith(draft.toLowerCase()))
+    : [];
+  const matchingPlugins = slashOpen
+    ? pluginCommands.filter(
+        (c) =>
+          c.trigger.toLowerCase().startsWith(draft.toLowerCase()) ||
+          c.namespacedTrigger.toLowerCase().startsWith(draft.toLowerCase()),
+      )
+    : [];
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -106,21 +159,100 @@ const ChatComposer = memo(function ChatComposer({
   const submit = async () => {
     if (isGenerating || disabled) return;
     if (draft.trim().length === 0 && attachments.length === 0) return;
-    const textToSend = draft;
+    let textToSend = draft;
     const attsToSend = attachments;
+    if (client && textToSend.startsWith('/')) {
+      const sp = textToSend.indexOf(' ');
+      const trigger = sp === -1 ? textToSend.trim() : textToSend.slice(0, sp).trim();
+      const argsText = sp === -1 ? '' : textToSend.slice(sp + 1);
+      const isBuiltin = BUILTIN_SLASH_COMMANDS.some((b) => b.trigger === trigger.toLowerCase());
+      const looksLikePath = /^\/[^/\s]+\//.test(trigger);
+      if (!isBuiltin && !looksLikePath) {
+        try {
+          const expanded = await client.request<{
+            text: string;
+            warnings: string[];
+          }>('plugins.expandCommand', { trigger, argsText });
+          textToSend = expanded.result.text;
+          if (expanded.result.warnings.length > 0) {
+            onNotice(expanded.result.warnings.join(' '));
+          }
+        } catch (err) {
+          onNotice(formatErr(err));
+          return;
+        }
+      }
+    }
+    const restoreText = draft;
     setDraft('');
     setAttachments([]);
     try {
       await onSend(textToSend, attsToSend);
     } catch {
       // Restore draft if send fails validation (e.g. missing vision model).
-      setDraft(textToSend);
+      setDraft(restoreText);
       setAttachments(attsToSend);
     }
   };
 
   return (
     <div className="chat-composer">
+      {slashOpen && (matchingBuiltins.length > 0 || matchingPlugins.length > 0) && (
+        <div
+          role="listbox"
+          aria-label="Slash commands"
+          style={{
+            border: '1px solid #000',
+            background: '#fff',
+            marginBottom: '6px',
+            maxHeight: '180px',
+            overflowY: 'auto',
+          }}
+        >
+          {matchingBuiltins.map((c) => (
+            <button
+              key={c.trigger}
+              type="button"
+              role="option"
+              style={{
+                display: 'block',
+                width: '100%',
+                textAlign: 'left',
+                border: 'none',
+                borderBottom: '1px solid #ddd',
+                background: '#fff',
+                padding: '4px 8px',
+                cursor: 'pointer',
+              }}
+              onClick={() => setDraft(`${c.trigger} `)}
+            >
+              <strong>{c.trigger}</strong> — {c.description}
+            </button>
+          ))}
+          {matchingPlugins.map((c) => (
+            <button
+              key={c.namespacedTrigger}
+              type="button"
+              role="option"
+              style={{
+                display: 'block',
+                width: '100%',
+                textAlign: 'left',
+                border: 'none',
+                borderBottom: '1px solid #ddd',
+                background: '#fff',
+                padding: '4px 8px',
+                cursor: 'pointer',
+              }}
+              onClick={() => setDraft(`${c.trigger} `)}
+            >
+              <strong>{c.trigger}</strong> — {c.description}
+              {c.shadowedByBuiltin ? ' (built-in wins short name)' : ''}
+              {c.hasShellSyntax ? ' [shell syntax not executed]' : ''}
+            </button>
+          ))}
+        </div>
+      )}
       {attachments.length > 0 && (
         <div className="attachment-list">
           {attachments.map((att, idx) => (
@@ -674,6 +806,7 @@ export function ChatPanel({
         )}
 
         <ChatComposer
+          client={client}
           disabled={!portReady}
           isGenerating={isGenerating}
           onSend={handleSend}

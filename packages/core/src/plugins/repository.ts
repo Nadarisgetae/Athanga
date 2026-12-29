@@ -174,8 +174,7 @@ export class PluginInstallRepo {
 
   getById(id: string): PluginInstallRecord | null {
     const row = this.db.prepare('SELECT * FROM plugin_installs WHERE id = ?').get(id) as unknown as
-      | PluginInstallRow
-      | undefined;
+      PluginInstallRow | undefined;
     return row ? mapRow(row) : null;
   }
 
