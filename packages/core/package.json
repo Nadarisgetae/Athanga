@@ -16,6 +16,7 @@
   "dependencies": {
     "@athanga/gateway": "workspace:*",
     "@athanga/shared": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
     "@vscode/ripgrep": "1.18.0",
     "ajv": "8.20.0",
     "zod": "4.6.7"
