@@ -228,8 +228,30 @@ export class McpManager {
   }
 
   async remove(id: string): Promise<boolean> {
+    const existing = this.deps.repo.getById(id);
     await this.stop(id);
+    if (existing) {
+      for (const cached of existing.cachedTools) {
+        this.deps.registry.unregister(cached.sanitizedName);
+      }
+    }
     return this.deps.repo.delete(id);
+  }
+
+  async stopBySource(source: string): Promise<void> {
+    const matches = this.deps.repo.list().filter((r) => r.source === source);
+    await Promise.allSettled(matches.map((r) => this.stop(r.id)));
+  }
+
+  async removeBySource(source: string): Promise<number> {
+    const matches = this.deps.repo.list().filter((r) => r.source === source);
+    let removed = 0;
+    for (const m of matches) {
+      if (await this.remove(m.id)) {
+        removed += 1;
+      }
+    }
+    return removed;
   }
 
   private assertApproved(record: McpServerRecord): void {
@@ -475,6 +497,9 @@ export class McpManager {
 
   /** Registers cached MCP tools into `ToolRegistry` (source `'mcp'`, lazy start on call). */
   registerCachedTools(record: McpServerRecord): void {
+    const parentPluginId = record.source.startsWith('plugin:')
+      ? record.source.slice('plugin:'.length)
+      : undefined;
     for (const cached of record.cachedTools) {
       const tool: Tool = {
         name: cached.sanitizedName,
@@ -483,6 +508,7 @@ export class McpManager {
         risk: 'network',
         source: 'mcp',
         parentServerId: record.name,
+        ...(parentPluginId ? { parentPluginId } : {}),
         run: async (input, ctx): Promise<ToolResult> => {
           const fresh = this.deps.repo.getById(record.id);
           if (!fresh) {
@@ -509,6 +535,7 @@ export class McpManager {
                 source: 'mcp',
                 risk: 'network',
                 parentServerId: record.name,
+                ...(parentPluginId ? { parentPluginId } : {}),
               },
             ],
           );

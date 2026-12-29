@@ -10,6 +10,7 @@ import type {
   ConversationSource,
   LeftOutEntry,
   RelatedFileSlot,
+  SkillCatalogProvider,
   SummarizerFn,
 } from './types.js';
 
@@ -103,6 +104,7 @@ function buildSystemText(parts: {
   basePrompt: string;
   instructionsText: string;
   memoryText: string;
+  skillCatalogText: string;
   summaryText: string;
   relatedFiles: readonly RelatedFileSlot[];
 }): string {
@@ -115,6 +117,9 @@ function buildSystemText(parts: {
   }
   if (parts.memoryText.trim().length > 0) {
     sections.push(parts.memoryText.trim());
+  }
+  if (parts.skillCatalogText.trim().length > 0) {
+    sections.push(parts.skillCatalogText.trim());
   }
   if (parts.summaryText.trim().length > 0) {
     sections.push(`## Summary of earlier conversation\n${parts.summaryText.trim()}`);
@@ -130,6 +135,7 @@ function buildSystemText(parts: {
 
 export interface ContextEngineOptions {
   readonly summarizer?: SummarizerFn | undefined;
+  readonly skillCatalogProvider?: SkillCatalogProvider | undefined;
   readonly initialCharsPerToken?: number | undefined;
 }
 
@@ -140,11 +146,18 @@ export interface ContextEngineOptions {
  */
 export class ContextEngine {
   private readonly summarizer: SummarizerFn | undefined;
+  private skillCatalogProvider: SkillCatalogProvider | undefined;
   private charsPerToken: number;
 
   constructor(options: ContextEngineOptions = {}) {
     this.summarizer = options.summarizer;
+    this.skillCatalogProvider = options.skillCatalogProvider;
     this.charsPerToken = options.initialCharsPerToken ?? DEFAULT_CHARS_PER_TOKEN;
+  }
+
+  /** Attaches or replaces the active-plugin skill catalog provider (F-31). */
+  setSkillCatalogProvider(provider: SkillCatalogProvider | undefined): void {
+    this.skillCatalogProvider = provider;
   }
 
   getCharsPerToken(): number {
@@ -183,13 +196,21 @@ export class ContextEngine {
     const notices: string[] = [];
 
     // Priority 1: System prompt + trusted project instructions & memory (capped).
-    const loaded = loadProjectInstructionsAndMemory(source.getProjectContext(), {
+    const projectCtx = source.getProjectContext();
+    const loaded = loadProjectInstructionsAndMemory(projectCtx, {
       availableBudget,
       instructionsTokenCap: options.instructionsTokenCap,
       memoryTokenCap: options.memoryTokenCap,
       charsPerToken: this.charsPerToken,
     });
     leftOut.push(...loaded.leftOut);
+
+    const skillCatalogText = this.skillCatalogProvider
+      ? this.skillCatalogProvider({
+          projectId: projectCtx?.projectId ?? null,
+          mode: 'chat',
+        })
+      : '';
 
     const allMessages = source.listMessages();
     const latestSourceMsg =
@@ -200,6 +221,7 @@ export class ContextEngine {
       basePrompt,
       instructionsText: loaded.instructionsText,
       memoryText: loaded.memoryText,
+      skillCatalogText,
       summaryText: '',
       relatedFiles: [],
     });
@@ -253,6 +275,7 @@ export class ContextEngine {
         basePrompt,
         instructionsText: loaded.instructionsText,
         memoryText: loaded.memoryText,
+        skillCatalogText,
         summaryText: currentSummary,
         relatedFiles: currentRelated,
       });
@@ -433,6 +456,7 @@ export class ContextEngine {
       basePrompt,
       instructionsText: loaded.instructionsText,
       memoryText: loaded.memoryText,
+      skillCatalogText,
       summaryText,
       relatedFiles,
     });

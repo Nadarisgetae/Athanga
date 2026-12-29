@@ -1,0 +1,6 @@
+{
+  "name": "shell-syntax-plugin",
+  "version": "1.0.0",
+  "description": "Original fixture verifying shell injection syntax is flagged and never executed.",
+  "license": "MIT"
+}

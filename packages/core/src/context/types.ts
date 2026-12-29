@@ -102,3 +102,9 @@ export interface SummarizeRequest {
 
 /** Injected summarizer callback so M6 never imports M5's router directly. */
 export type SummarizerFn = (req: SummarizeRequest) => Promise<string>;
+
+/** Injected active-plugin skill catalog provider (F-31: M10 registers skills with M6). */
+export type SkillCatalogProvider = (ctx: {
+  projectId: string | null;
+  mode?: 'chat' | 'ide' | 'agent' | undefined;
+}) => string;

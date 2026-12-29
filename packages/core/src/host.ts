@@ -20,6 +20,7 @@ import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
 import { EnvManager } from './env/manager.js';
 import { McpManager, McpServersRepo } from './mcp/index.js';
+import { PluginInstallRepo, PluginManager, createSkillTool } from './plugins/index.js';
 import {
   ApprovalsRepo,
   AuditLogRepo,
@@ -34,6 +35,7 @@ import { ChatService } from './services/chat.js';
 import { EnvService } from './services/env.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
 import { McpService } from './services/mcp.js';
+import { PluginsService } from './services/plugins.js';
 import { PermissionsService } from './services/permissions.js';
 import { ScopesService } from './services/scopes.js';
 import { ToolsService } from './services/tools.js';
@@ -101,6 +103,7 @@ export class CoreHost {
   readonly toolsService: ToolsService;
   readonly scopesService: ScopesService;
   readonly mcpService: McpService;
+  readonly pluginsService: PluginsService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
@@ -110,6 +113,7 @@ export class CoreHost {
   private toolRegistry: ToolRegistry | null = null;
   private scopeResolver: ScopeResolver | null = null;
   private mcpManager: McpManager | null = null;
+  private pluginManager: PluginManager | null = null;
   private threadsRepo: ThreadsRepo | null = null;
   private messagesRepo: MessagesRepo | null = null;
   private summariesRepo: SummariesRepo | null = null;
@@ -158,6 +162,8 @@ export class CoreHost {
     this.registerService(this.scopesService);
     this.mcpService = new McpService();
     this.registerService(this.mcpService);
+    this.pluginsService = new PluginsService();
+    this.registerService(this.pluginsService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -190,6 +196,10 @@ export class CoreHost {
 
   getMcpManager(): McpManager | null {
     return this.mcpManager;
+  }
+
+  getPluginManager(): PluginManager | null {
+    return this.pluginManager;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -458,6 +468,35 @@ export class CoreHost {
           mcpManager.loadExistingServers();
           this.mcpManager = mcpManager;
           this.mcpService.attach(mcpManager);
+
+          const isFolderGranted = (folderPath: string): boolean => {
+            if (this.control?.hasFolderGrant(folderPath)) {
+              return true;
+            }
+            const row = opened.db
+              .prepare('SELECT id FROM projects WHERE LOWER(path) = LOWER(?)')
+              .get(folderPath) as { id: string } | undefined;
+            return Boolean(row);
+          };
+          const pluginRepo = new PluginInstallRepo(opened.db);
+          const pluginManager = new PluginManager({
+            dataDir,
+            repo: pluginRepo,
+            projects: projectsLookupRepo,
+            scopeRules: scopeRulesRepo,
+            scopeResolver,
+            mcpManager,
+            redactor: this.redactor,
+            bus: this.bus,
+            isFolderGranted,
+          });
+          pluginManager.validateInstalledOnStartup();
+          this.pluginManager = pluginManager;
+          this.pluginsService.attach(pluginManager);
+          toolRegistry.register(createSkillTool(() => this.pluginManager));
+          contextEngine.setSkillCatalogProvider((ctx) =>
+            pluginManager.buildSkillCatalogForContext(ctx),
+          );
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,

@@ -83,6 +83,12 @@ export class ToolRegistry {
     this.validators.set(tool.name, this.ajv.compile(tool.inputSchema));
   }
 
+  unregister(name: string): boolean {
+    this.validators.delete(name);
+    this.disabledTools.delete(name);
+    return this.tools.delete(name);
+  }
+
   get(name: string): Tool | undefined {
     return this.tools.get(name);
   }
