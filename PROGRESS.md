@@ -1,14 +1,14 @@
 # PROGRESS
 
-Last updated: 2026-12-28
-Repository state: clean (WP-12 DONE, 122/122 tests + Electron smoke PASS, tagged `wp-12-done`)
+Last updated: 2026-12-29
+Repository state: clean (WP-13 DONE, 125/125 tests + Electron smoke PASS, tagged `wp-13-done`)
 
 ## Current position
-Current WP: WP-13 · M9 MCP client
-Stage: WAITING TO START (WP-12 closed)
+Current WP: WP-14 · M10-A Plugin host (local folders)
+Stage: WAITING TO START (WP-13 closed)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-12 (and tag `wp-12-done`), then begin Stage 1 (EXPLAIN) for WP-13.
-Waiting for the user: permission to merge/push WP-12 and explain WP-13
+Next step for the AI: Wait for user permission to merge/push WP-13 (and tag `wp-13-done`), then begin Stage 1 (EXPLAIN) for WP-14.
+Waiting for the user: permission to merge/push WP-13 and explain WP-14
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -25,7 +25,8 @@ Waiting for the user: permission to merge/push WP-12 and explain WP-13
 | WP-09 | M12 Permissions & safety guard | DONE | `wp-09-done` | 2026-12-28 | 109/109 tests, Migration 3 (`permission_rules`, `approvals`, `audit_log`), command splitter, taint rule, `CR-008` Direct/Docker allow-everything reach controls, approval box, Electron smoke PASS; merged & pushed. |
 | WP-10 | M13-A Environments: Direct, Git, files | DONE | `wp-10-done` | 2026-12-28 | 114/114 tests, `Environment`/`DirectEnvironment`, `resolveInsideRoot`, `GitService`, `FileWatcherService`, folder grants, `env.*`/`git.*` RPCs, demo & smoke PASS; merged & pushed. |
 | WP-11 | M8 Tool registry | DONE | `wp-11-done` | 2026-12-28 | 118/118 tests, `ToolRegistry`, 9 Claude Code–compatible tools, `@vscode/ripgrep@1.18.0`, SSRF guard, Git Bash (`-c`) / PowerShell fallback, 16k trim, demo & smoke PASS; merged & pushed. |
-| WP-12 | M11 Scope resolver | DONE | `wp-12-done` | 2026-12-28 | 122/122 tests, Migration 4 `scope_rules`, `ScopeResolver`, cached `ProjectConfigLoader` (64 KB cap + watcher invalidation), untrusted narrowing, live `ToolRegistry` gating, Electron smoke PASS. |
+| WP-12 | M11 Scope resolver | DONE | `wp-12-done` | 2026-12-28 | 122/122 tests, Migration 4 `scope_rules`, `ScopeResolver`, cached `ProjectConfigLoader` (64 KB cap + watcher invalidation), untrusted narrowing, live `ToolRegistry` gating, Electron smoke PASS; merged & pushed. |
+| WP-13 | M9 MCP client | DONE | `wp-13-done` | 2026-12-29 | 125/125 tests, Migration 5 `mcp_servers`, `@modelcontextprotocol/client@2.4.0` (Streamable HTTP + legacy HTTP+SSE + stdio verified), triple gate, fingerprint approval, OAuth PKCE, vault `oauthTokens`, 8 KB redacted stderr, Electron smoke PASS. |
 | WP-31 | M24 Licensing | REMOVED | — | 2026-12-25 | Removed per CR-004 (no paywalls / no free trial) |
 
 ## Issues

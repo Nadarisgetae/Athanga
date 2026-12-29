@@ -115,6 +115,12 @@ Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-1
 | `@vscode/ripgrep` | `1.18.0` | 2026-05-07 | MIT | VS Code ripgrep wrapper; precompiled platform binaries via `optionalDependencies`, zero postinstall scripts. **WP-33 reminder:** add to `asarUnpack` in `electron-builder`. |
 | `ajv` | `8.20.0` | 2026-04-24 | MIT | Tool input JSON Schema validation in `ToolRegistry` (`F-17`), matching `@athanga/gateway`. |
 
+### WP-13 packages (verified `2026-12-29`, cutoff `2026-12-15`)
+| Package | Pinned version | Release date | License | Notes |
+|---|---|---|---|---|
+| `@modelcontextprotocol/client` | `2.4.0` | 2026-10-23 | Apache-2.0 | Official modular SDK v2 client (`zod ^4.2.0`, `cross-spawn`, `pkce-challenge`, `eventsource`, `jose`). `2.6.0` (2026-12-17) excluded by 14-day rule; `2.4.0` avoids `2.5.0`'s unused `@opentelemetry/api` while keeping `2.3.0`'s redirect fix. |
+| `@modelcontextprotocol/core` | `2.4.0` | 2026-10-23 | Apache-2.0 | Transitive core schema/protocol dependency of `@modelcontextprotocol/client@2.4.0`. |
+
 ## Suggestions parked for later
 - Consider upgrading local Node.js from `v25.1.0` to **Node 26 LTS** before `WP-03` (`better-sqlite3`) and `WP-21` (`node-pty`).
 - Consider adding Turborepo only if multi-package build/test times become noticeably slow.

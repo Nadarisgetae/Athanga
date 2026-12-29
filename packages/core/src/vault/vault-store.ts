@@ -355,6 +355,49 @@ export class VaultStore {
     this.loaded = false;
   }
 
+  /**
+   * Stores an encrypted OAuth token (kind `oauth`, WP-13 Condition #12).
+   * Stored in `vault.json.oauthTokens` — NEVER listed by `vault.list()` / Keys page.
+   */
+  async setOAuthToken(serverId: string, tokenJson: string): Promise<void> {
+    const status = this.getStatus();
+    if (status.backend === 'password' && status.locked) {
+      throw new CoreError('VAULT_UNAVAILABLE', 'Vault is locked');
+    }
+    const aadKey = `oauth:${serverId}`;
+    const ciphertext = await this.getActiveCipher().encrypt(tokenJson, aadKey);
+    const nextTokens = { ...(this.file.oauthTokens ?? {}), [serverId]: ciphertext };
+    this.file = { ...this.file, oauthTokens: nextTokens };
+    writeVaultFileAtomic(this.vaultPath, this.file);
+    this.redactor.registerSecret(tokenJson);
+  }
+
+  /** Reads an encrypted OAuth token (internal-only, never exposed on RPC). */
+  async getOAuthToken(serverId: string): Promise<string | null> {
+    const ciphertext = this.file.oauthTokens?.[serverId];
+    if (!ciphertext) {
+      return null;
+    }
+    const status = this.getStatus();
+    if (status.backend === 'password' && status.locked) {
+      throw new CoreError('VAULT_UNAVAILABLE', 'Vault is locked');
+    }
+    const plain = await this.getActiveCipher().decrypt(ciphertext, `oauth:${serverId}`);
+    this.redactor.registerSecret(plain);
+    return plain;
+  }
+
+  /** Removes a stored OAuth token. */
+  deleteOAuthToken(serverId: string): void {
+    if (!this.file.oauthTokens || !(serverId in this.file.oauthTokens)) {
+      return;
+    }
+    const nextTokens = { ...this.file.oauthTokens };
+    delete nextTokens[serverId];
+    this.file = { ...this.file, oauthTokens: nextTokens };
+    writeVaultFileAtomic(this.vaultPath, this.file);
+  }
+
   private getActiveCipher(): VaultCipher {
     if (this.file.backend === 'password') {
       return this.passwordCipher;

@@ -24,6 +24,8 @@ export const vaultFileSchema = z.strictObject({
   kdf: scryptParamsSchema.optional(),
   verifier: z.string().optional(),
   entries: z.record(z.string().min(1), z.string().min(1)),
+  /** Separate encrypted bucket for MCP OAuth tokens (never shown on Keys page). */
+  oauthTokens: z.record(z.string().min(1), z.string().min(1)).optional(),
 });
 export type VaultFile = z.infer<typeof vaultFileSchema>;
 
