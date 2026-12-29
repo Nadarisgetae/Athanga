@@ -579,6 +579,25 @@ async function runSmokeChecks(win: BrowserWindow): Promise<void> {
       await new Promise((r) => setTimeout(r, 200));
     }
 
+    // WP-15: Extensions & Scopes tabs render cleanly with plain empty/status states.
+    await clickTab('Extensions');
+    const extText = (await win.webContents.executeJavaScript(`document.body.innerText`)) as string;
+    check(
+      'extensions-tab-renders',
+      extText.includes('Extensions') && extText.includes('MCP servers'),
+    );
+
+    await clickTab('Scopes');
+    const scopesText = (await win.webContents.executeJavaScript(
+      `document.body.innerText`,
+    )) as string;
+    check(
+      'scopes-tab-renders',
+      scopesText.includes('Scopes') &&
+        scopesText.includes('Built-in tools') &&
+        scopesText.includes('WP-28'),
+    );
+
     // WP-09: Permissions tab — trigger fake chained execute tool -> approval box -> Deny -> audit log.
     await clickTab('Permissions');
     await win.webContents.executeJavaScript(

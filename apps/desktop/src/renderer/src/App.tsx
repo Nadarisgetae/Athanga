@@ -4,6 +4,11 @@ import type { CoreStatus } from '../../shared/shell-types.js';
 import { ApprovalBanner, type ApprovalItem } from './components/ApprovalBanner.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import {
+  ExtensionsPanel,
+  type McpServerItem,
+  type PluginItem,
+} from './components/ExtensionsPanel.js';
+import {
   KeysPanel,
   type GatewayKeyStatus,
   type ProviderSummary,
@@ -17,10 +22,16 @@ import {
   type AuditLogItem,
   type PermissionRuleItem,
 } from './components/PermissionsPanel.js';
+import {
+  ScopesPanel,
+  type ProjectSummaryItem,
+  type ScopeRuleData,
+} from './components/ScopesPanel.js';
 import { RendererRpcClient } from './rpc-client.js';
+import { patchById, type ScopeToolEntry } from './settings-utils.js';
 
 type PrimaryView = 'chat' | 'settings';
-type SettingsTab = 'keys' | 'models' | 'permissions' | 'system';
+type SettingsTab = 'keys' | 'models' | 'extensions' | 'scopes' | 'permissions' | 'system';
 
 interface ThreadItem {
   id: string;
@@ -71,6 +82,25 @@ export function App() {
   const [allowEverything, setAllowEverything] = useState<AllowEverythingConfigData | null>(null);
   const [permissionRules, setPermissionRules] = useState<PermissionRuleItem[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditLogItem[]>([]);
+  const [auditHasMore, setAuditHasMore] = useState(false);
+  const [auditNextOffset, setAuditNextOffset] = useState<number | null>(null);
+  const [auditDecisionFilter, setAuditDecisionFilter] = useState<'all' | 'allow' | 'ask' | 'deny'>(
+    'all',
+  );
+  const [auditQuery, setAuditQuery] = useState('');
+  const [auditError, setAuditError] = useState<string | null>(null);
+
+  // WP-15 Extensions & Scopes state
+  const [plugins, setPlugins] = useState<PluginItem[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServerItem[]>([]);
+  const [extensionsError, setExtensionsError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<ProjectSummaryItem[]>([]);
+  const [scopeMode, setScopeMode] = useState<'chat' | 'ide' | 'agent'>('chat');
+  const [scopeProjectId, setScopeProjectId] = useState<string | null>(null);
+  const [scopeRules, setScopeRules] = useState<ScopeRuleData[]>([]);
+  const [resolvedTools, setResolvedTools] = useState<ScopeToolEntry[]>([]);
+  const [scopeWarnings, setScopeWarnings] = useState<string[]>([]);
+  const [scopesError, setScopesError] = useState<string | null>(null);
 
   // System test tab state
   const [pingInput, setPingInput] = useState('hello');
@@ -82,46 +112,148 @@ export function App() {
 
   const clientRef = useRef<RendererRpcClient | null>(null);
 
-  const refreshAll = useCallback(async (client: RendererRpcClient) => {
-    const [
-      provRes,
-      statusRes,
-      keysRes,
-      gwStatusRes,
-      catRes,
-      cfgRes,
-      threadsRes,
-      approvalsRes,
-      permCfgRes,
-      permRulesRes,
-      auditRes,
-    ] = await Promise.all([
-      client.request<{ providers: ProviderSummary[]; dialects: string[] }>('providers.list', {}),
-      client.request<VaultStatusInfo>('vault.status', {}),
-      client.request<{ keys: VaultKeyItem[] }>('vault.list', {}),
-      client.request<{ keys: GatewayKeyStatus[] }>('gateway.status', {}),
-      client.request<{ models: ModelCatalogEntry[] }>('gateway.catalog', {}),
-      client.request<GatewayConfigData>('gateway.getConfig', {}),
-      client.request<{ threads: ThreadItem[] }>('threads.list', {}),
-      client.request<{ approvals: ApprovalItem[] }>('approvals.list', { status: 'pending' }),
-      client.request<{ allowEverything: AllowEverythingConfigData }>('permissions.getConfig', {}),
-      client.request<{ rules: PermissionRuleItem[] }>('permissions.listRules', {}),
-      client.request<{ entries: AuditLogItem[] }>('permissions.listAudit', { limit: 100 }),
-    ]);
+  const fetchAudit = useCallback(
+    async (
+      client: RendererRpcClient,
+      opts: {
+        decision: 'all' | 'allow' | 'ask' | 'deny';
+        query: string;
+        offset: number;
+        append: boolean;
+      },
+    ) => {
+      try {
+        const res = await client.request<{
+          entries: AuditLogItem[];
+          hasMore: boolean;
+          nextOffset: number | null;
+        }>('permissions.listAudit', {
+          limit: 200,
+          offset: opts.offset,
+          ...(opts.decision !== 'all' ? { decision: opts.decision } : {}),
+          ...(opts.query.trim().length > 0 ? { query: opts.query.trim() } : {}),
+        });
+        setAuditEntries((prev) =>
+          opts.append ? [...prev, ...res.result.entries] : res.result.entries,
+        );
+        setAuditHasMore(res.result.hasMore);
+        setAuditNextOffset(res.result.nextOffset);
+        setAuditError(null);
+      } catch (err) {
+        setAuditError(
+          err && typeof err === 'object' && 'message' in err
+            ? String((err as { message: unknown }).message)
+            : String(err),
+        );
+      }
+    },
+    [],
+  );
 
-    setProviders(provRes.result.providers);
-    setDialects(provRes.result.dialects);
-    setVaultStatus(statusRes.result);
-    setVaultKeys(keysRes.result.keys);
-    setGatewayStatuses(gwStatusRes.result.keys);
-    setCatalog(catRes.result.models);
-    setGatewayConfig(cfgRes.result);
-    setThreads(threadsRes.result.threads);
-    setPendingApprovals(approvalsRes.result.approvals);
-    setAllowEverything(permCfgRes.result.allowEverything);
-    setPermissionRules(permRulesRes.result.rules);
-    setAuditEntries(auditRes.result.entries);
+  const fetchExtensions = useCallback(async (client: RendererRpcClient) => {
+    try {
+      const [plugRes, mcpRes] = await Promise.all([
+        client.request<{ plugins: PluginItem[] }>('plugins.list', {}),
+        client.request<{ servers: McpServerItem[] }>('mcp.list', {}),
+      ]);
+      setPlugins(plugRes.result.plugins);
+      setMcpServers(mcpRes.result.servers);
+      setExtensionsError(null);
+    } catch (err) {
+      setExtensionsError(
+        err && typeof err === 'object' && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : String(err),
+      );
+    }
   }, []);
+
+  const fetchScopes = useCallback(
+    async (client: RendererRpcClient, mode: 'chat' | 'ide' | 'agent', projectId: string | null) => {
+      try {
+        const [projRes, rulesRes, resolveRes] = await Promise.all([
+          client.request<{ projects: ProjectSummaryItem[] }>('projects.list', {}),
+          client.request<{ rules: ScopeRuleData[] }>('scopes.listRules', {}),
+          client.request<{
+            tools: ScopeToolEntry[];
+            warnings: string[];
+          }>('scopes.resolve', { mode, projectId }),
+        ]);
+        setProjects(projRes.result.projects);
+        setScopeRules(rulesRes.result.rules);
+        setResolvedTools(resolveRes.result.tools);
+        setScopeWarnings(resolveRes.result.warnings);
+        setScopesError(null);
+      } catch (err) {
+        setScopesError(
+          err && typeof err === 'object' && 'message' in err
+            ? String((err as { message: unknown }).message)
+            : String(err),
+        );
+      }
+    },
+    [],
+  );
+
+  const refreshAll = useCallback(
+    async (client: RendererRpcClient) => {
+      const [
+        provRes,
+        statusRes,
+        keysRes,
+        gwStatusRes,
+        catRes,
+        cfgRes,
+        threadsRes,
+        approvalsRes,
+        permCfgRes,
+        permRulesRes,
+      ] = await Promise.all([
+        client.request<{ providers: ProviderSummary[]; dialects: string[] }>('providers.list', {}),
+        client.request<VaultStatusInfo>('vault.status', {}),
+        client.request<{ keys: VaultKeyItem[] }>('vault.list', {}),
+        client.request<{ keys: GatewayKeyStatus[] }>('gateway.status', {}),
+        client.request<{ models: ModelCatalogEntry[] }>('gateway.catalog', {}),
+        client.request<GatewayConfigData>('gateway.getConfig', {}),
+        client.request<{ threads: ThreadItem[] }>('threads.list', {}),
+        client.request<{ approvals: ApprovalItem[] }>('approvals.list', { status: 'pending' }),
+        client.request<{ allowEverything: AllowEverythingConfigData }>('permissions.getConfig', {}),
+        client.request<{ rules: PermissionRuleItem[] }>('permissions.listRules', {}),
+      ]);
+
+      setProviders(provRes.result.providers);
+      setDialects(provRes.result.dialects);
+      setVaultStatus(statusRes.result);
+      setVaultKeys(keysRes.result.keys);
+      setGatewayStatuses(gwStatusRes.result.keys);
+      setCatalog(catRes.result.models);
+      setGatewayConfig(cfgRes.result);
+      setThreads(threadsRes.result.threads);
+      setPendingApprovals(approvalsRes.result.approvals);
+      setAllowEverything(permCfgRes.result.allowEverything);
+      setPermissionRules(permRulesRes.result.rules);
+
+      await Promise.all([
+        fetchAudit(client, {
+          decision: auditDecisionFilter,
+          query: auditQuery,
+          offset: 0,
+          append: false,
+        }),
+        fetchExtensions(client),
+        fetchScopes(client, scopeMode, scopeProjectId),
+      ]);
+    },
+    [
+      auditDecisionFilter,
+      auditQuery,
+      fetchAudit,
+      fetchExtensions,
+      fetchScopes,
+      scopeMode,
+      scopeProjectId,
+    ],
+  );
 
   const refreshActive = useCallback(async () => {
     if (clientRef.current) {
@@ -157,14 +289,40 @@ export function App() {
         void client.subscribe('approvals').catch((err) => {
           setNotice(`Approvals subscribe error: ${JSON.stringify(err)}`);
         });
+        void client.subscribe('mcp').catch((err) => {
+          setNotice(`MCP subscribe error: ${JSON.stringify(err)}`);
+        });
+        void client.subscribe('plugins').catch((err) => {
+          setNotice(`Plugins subscribe error: ${JSON.stringify(err)}`);
+        });
         void refreshAll(client).catch((err) => {
           setNotice(`Load error: ${JSON.stringify(err)}`);
         });
       },
       onEvent: (event) => {
         if (!active) return;
+        // Patch single MCP server or plugin row in place — never refetch whole tables on every event.
+        if (event.stream === 'mcp' && event.type === 'state') {
+          const payload = event.data as { server?: McpServerItem } | null;
+          if (payload?.server) {
+            setMcpServers((prev) => patchById(prev, 'upsert', payload.server!));
+          }
+          return;
+        }
+        if (event.stream === 'plugins') {
+          const payload = event.data as { plugin?: PluginItem; id?: string } | null;
+          if (event.type === 'removed' && payload?.id) {
+            setPlugins((prev) => patchById(prev, 'remove', payload.id!));
+          } else if (payload?.plugin) {
+            setPlugins((prev) => patchById(prev, 'upsert', payload.plugin!));
+          }
+          return;
+        }
         if (event.stream === 'approvals') {
-          void refreshAll(client).catch(() => {});
+          void client
+            .request<{ approvals: ApprovalItem[] }>('approvals.list', { status: 'pending' })
+            .then((res) => setPendingApprovals(res.result.approvals))
+            .catch(() => {});
           return;
         }
         if (event.stream.startsWith('thread:')) {
@@ -344,6 +502,20 @@ export function App() {
             </button>
             <button
               type="button"
+              className={settingsTab === 'extensions' ? 'nav-btn active' : 'nav-btn'}
+              onClick={() => setSettingsTab('extensions')}
+            >
+              Extensions
+            </button>
+            <button
+              type="button"
+              className={settingsTab === 'scopes' ? 'nav-btn active' : 'nav-btn'}
+              onClick={() => setSettingsTab('scopes')}
+            >
+              Scopes
+            </button>
+            <button
+              type="button"
               className={settingsTab === 'permissions' ? 'nav-btn active' : 'nav-btn'}
               onClick={() => setSettingsTab('permissions')}
             >
@@ -356,6 +528,12 @@ export function App() {
             >
               System test
             </button>
+          </div>
+        )}
+
+        {pendingApprovals.length > 0 && (
+          <div className="note" style={{ padding: '6px 10px' }} data-testid="approvals-nav-count">
+            Approvals ({pendingApprovals.length})
           </div>
         )}
 
@@ -435,12 +613,102 @@ export function App() {
           />
         )}
 
+        {view === 'settings' && settingsTab === 'extensions' && (
+          <ExtensionsPanel
+            client={clientRef.current}
+            plugins={plugins}
+            mcpServers={mcpServers}
+            scopeEnabledByServerName={Object.fromEntries(
+              mcpServers.map((s) => [
+                s.name,
+                scopeRules.some(
+                  (r) =>
+                    r.level === 'global' &&
+                    r.targetKind === 'server' &&
+                    r.targetId === s.name &&
+                    r.setting === 'on',
+                ),
+              ]),
+            )}
+            loadError={extensionsError}
+            onRefresh={async () => {
+              if (clientRef.current) {
+                await fetchExtensions(clientRef.current);
+                await fetchScopes(clientRef.current, scopeMode, scopeProjectId);
+              }
+            }}
+            onNotice={setNotice}
+          />
+        )}
+
+        {view === 'settings' && settingsTab === 'scopes' && (
+          <ScopesPanel
+            client={clientRef.current}
+            mode={scopeMode}
+            onModeChange={(nextMode) => {
+              setScopeMode(nextMode);
+              if (clientRef.current) {
+                void fetchScopes(clientRef.current, nextMode, scopeProjectId);
+              }
+            }}
+            projects={projects}
+            selectedProjectId={scopeProjectId}
+            onProjectChange={(nextProjId) => {
+              setScopeProjectId(nextProjId);
+              if (clientRef.current) {
+                void fetchScopes(clientRef.current, scopeMode, nextProjId);
+              }
+            }}
+            plugins={plugins.map((p) => ({
+              id: p.id,
+              name: p.name,
+              description: p.description,
+            }))}
+            servers={mcpServers.map((s) => ({
+              id: s.id,
+              name: s.name,
+              source: s.source,
+              approved: s.approved,
+            }))}
+            resolvedTools={resolvedTools}
+            rules={scopeRules}
+            warnings={scopeWarnings}
+            loadError={scopesError}
+            onRefresh={async () => {
+              if (clientRef.current) {
+                await fetchScopes(clientRef.current, scopeMode, scopeProjectId);
+              }
+            }}
+          />
+        )}
+
         {view === 'settings' && settingsTab === 'permissions' && (
           <PermissionsPanel
             client={clientRef.current}
             allowEverything={allowEverything}
             rules={permissionRules}
             auditEntries={auditEntries}
+            auditHasMore={auditHasMore}
+            auditDecisionFilter={auditDecisionFilter}
+            auditQuery={auditQuery}
+            auditError={auditError}
+            onAuditFilterChange={(decision, query) => {
+              setAuditDecisionFilter(decision);
+              setAuditQuery(query);
+              if (clientRef.current) {
+                void fetchAudit(clientRef.current, { decision, query, offset: 0, append: false });
+              }
+            }}
+            onLoadMoreAudit={async () => {
+              if (clientRef.current && auditNextOffset !== null) {
+                await fetchAudit(clientRef.current, {
+                  decision: auditDecisionFilter,
+                  query: auditQuery,
+                  offset: auditNextOffset,
+                  append: true,
+                });
+              }
+            }}
             onRefresh={refreshActive}
             onNotice={setNotice}
           />

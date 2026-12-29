@@ -74,6 +74,9 @@
 - **Affects:** Restores `WP-31` (`M24`), affects `WP-33` and `WP-35` license checks, and applies commercial-license review to all bundled dependencies and plugins.
 - **Status:** approved
 
+### WP-15 note · 2026-12-29
+- `projects.list` is added as **read-only** (`{ id, name, path, trust }`) in WP-15 so the Scopes matrix can populate its project dropdown. **M22 (`WP-28` Workspace and transfer) will extend `projects.*`** with full CRUD and project trust management.
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 

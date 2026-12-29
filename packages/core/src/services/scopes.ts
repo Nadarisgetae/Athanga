@@ -41,6 +41,8 @@ export const scopesResolveMethod = defineMethod('scopes.resolve', {
         risk: z.enum(['read', 'write', 'execute', 'network']),
         enabled: z.boolean(),
         reason: z.string(),
+        parentServerId: z.string().optional(),
+        parentPluginId: z.string().optional(),
       }),
     ),
     enabledNames: z.array(z.string()),

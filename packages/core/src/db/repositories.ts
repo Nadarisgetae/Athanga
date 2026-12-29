@@ -889,6 +889,14 @@ export class ProjectsLookupRepo {
     return row ?? null;
   }
 
+  /** Read-only list of known projects (WP-15; M22/WP-28 will extend project CRUD). */
+  list(): ProjectSummary[] {
+    const rows = this.db
+      .prepare('SELECT id, name, path, trust FROM projects ORDER BY name ASC, id ASC')
+      .all() as unknown as ProjectSummary[];
+    return rows;
+  }
+
   /** Internal helper to update project trust (exposed via M22 UI in WP-22). */
   setTrust(id: string, trust: 'untrusted' | 'trusted'): boolean {
     const result = this.db

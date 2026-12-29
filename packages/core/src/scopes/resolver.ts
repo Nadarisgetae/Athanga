@@ -122,6 +122,8 @@ export class ScopeResolver {
           risk: item.risk,
           enabled: false,
           reason: `off: blocked globally (${t.kind}:${t.id})`,
+          ...(item.parentServerId ? { parentServerId: item.parentServerId } : {}),
+          ...(item.parentPluginId ? { parentPluginId: item.parentPluginId } : {}),
         };
       }
     }
@@ -215,6 +217,8 @@ export class ScopeResolver {
       risk: item.risk,
       enabled,
       reason,
+      ...(item.parentServerId ? { parentServerId: item.parentServerId } : {}),
+      ...(item.parentPluginId ? { parentPluginId: item.parentPluginId } : {}),
     };
   }
 }
