@@ -29,4 +29,6 @@ export * from './services/mcp.js';
 export * from './plugins/index.js';
 export * from './services/plugins.js';
 export * from './services/projects-read.js';
+export * from './runtime/index.js';
+export * from './services/runtime.js';
 export * from './host.js';

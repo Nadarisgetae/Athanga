@@ -45,6 +45,8 @@ import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js'
 import { McpService } from './services/mcp.js';
 import { PluginsService } from './services/plugins.js';
 import { ProjectsReadService } from './services/projects-read.js';
+import { AgentRuntime, CheckpointsRepo, RunEventsRepo, RunsRepo } from './runtime/index.js';
+import { RuntimeService } from './services/runtime.js';
 import { PermissionsService } from './services/permissions.js';
 import { ScopesService } from './services/scopes.js';
 import { ToolsService } from './services/tools.js';
@@ -114,6 +116,7 @@ export class CoreHost {
   readonly mcpService: McpService;
   readonly pluginsService: PluginsService;
   readonly projectsReadService: ProjectsReadService;
+  readonly runtimeService: RuntimeService;
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
@@ -124,6 +127,7 @@ export class CoreHost {
   private scopeResolver: ScopeResolver | null = null;
   private mcpManager: McpManager | null = null;
   private pluginManager: PluginManager | null = null;
+  private agentRuntime: AgentRuntime | null = null;
   private threadsRepo: ThreadsRepo | null = null;
   private messagesRepo: MessagesRepo | null = null;
   private summariesRepo: SummariesRepo | null = null;
@@ -176,6 +180,8 @@ export class CoreHost {
     this.registerService(this.pluginsService);
     this.projectsReadService = new ProjectsReadService();
     this.registerService(this.projectsReadService);
+    this.runtimeService = new RuntimeService();
+    this.registerService(this.runtimeService);
 
     if (options.controlPort) {
       this.attachControlPort(options.controlPort);
@@ -212,6 +218,10 @@ export class CoreHost {
 
   getPluginManager(): PluginManager | null {
     return this.pluginManager;
+  }
+
+  getAgentRuntime(): AgentRuntime | null {
+    return this.agentRuntime;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -532,16 +542,45 @@ export class CoreHost {
           contextEngine.setSkillCatalogProvider((ctx) =>
             pluginManager.buildSkillCatalogForContext(ctx),
           );
+
+          const runsRepo = new RunsRepo(opened.db);
+          const runEventsRepo = new RunEventsRepo(opened.db, this.redactor);
+          const checkpointsRepo = new CheckpointsRepo(opened.db);
+          const agentRuntime = new AgentRuntime({
+            runs: runsRepo,
+            runEvents: runEventsRepo,
+            checkpoints: checkpointsRepo,
+            projects: projectsLookupRepo,
+            approvals: approvalsRepo,
+            gateway,
+            contextEngine,
+            toolRegistry,
+            scopeResolver,
+            guard,
+            envManager,
+            redactor: this.redactor,
+            bus: this.bus,
+          });
+          const recoveredRuns = agentRuntime.recoverInterruptedRuns();
+          this.agentRuntime = agentRuntime;
+          this.runtimeService.attach({
+            runtime: agentRuntime,
+            runs: runsRepo,
+            runEvents: runEventsRepo,
+          });
           this.logger.info('Core started', {
             coreInstanceId: this.coreInstanceId,
             dbFromVersion: mig.fromVersion,
             dbToVersion: mig.toVersion,
             recoveredStreamingMessages: recovered,
+            recoveredRuns: recoveredRuns.length,
           });
           this.control?.sendReady();
         },
         getActiveRunsCount: () =>
-          this.systemService.getActiveJobCount() + this.chatService.getActiveRunCount(),
+          this.systemService.getActiveJobCount() +
+          this.chatService.getActiveRunCount() +
+          (this.agentRuntime?.getActiveRunCount() ?? 0),
         onShutdown: async () => {
           await this.shutdown();
         },

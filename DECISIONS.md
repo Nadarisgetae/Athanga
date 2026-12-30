@@ -89,6 +89,13 @@
 - **Affects:** `packages/core/src/db/migrations.ts`, `packages/core/src/env/`.
 - **Status:** approved
 
+### CR-012 · 2026-12-30
+- **Requested by:** User (WP-17 Gate 1 Q3)
+- **What:** Build the `M15` Agent runtime in **`packages/core/src/runtime/`** instead of a separate `packages/agents/` workspace package, matching `mcp/`, `plugins/`, `env/`, `scopes/`, and `permissions/` with zero circular dependencies.
+- **Revisit point:** **`WP-26`** (re-evaluate extracting `packages/agents` if runtime grows significantly).
+- **Affects:** `packages/core/src/runtime/`.
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 

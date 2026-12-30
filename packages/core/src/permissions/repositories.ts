@@ -249,6 +249,18 @@ export class ApprovalsRepo {
       .run(decision, note ?? null, answeredAt, id);
     return this.getById(id)!;
   }
+
+  /** Expires all pending approvals linked to a run (on crash recovery or cancel, WP-17 #5). */
+  expirePendingByRun(runId: string, note: string): number {
+    const res = this.db
+      .prepare(
+        `UPDATE approvals
+         SET status = 'deny', decision_note = ?, answered_at = ?
+         WHERE run_id = ? AND status = 'pending'`,
+      )
+      .run(note, nowIso(), runId);
+    return Number(res.changes ?? 0);
+  }
 }
 
 /** Append-only audit log of every guard decision (M12). */
