@@ -68,7 +68,7 @@ describe('SQLite persistence', () => {
 
       const mig = runMigrations(opened.db, opened.backupsDir);
       expect(mig.fromVersion).toBe(0);
-      expect(mig.toVersion).toBe(6);
+      expect(mig.toVersion).toBe(7);
 
       const tables = (
         opened.db
@@ -92,6 +92,8 @@ describe('SQLite persistence', () => {
         'scope_rules',
         'mcp_servers',
         'plugin_installs',
+        'worktrees',
+        'snapshots',
       ]) {
         expect(tables).toContain(expected);
       }
@@ -116,19 +118,19 @@ describe('SQLite persistence', () => {
         readdirSync(opened.backupsDir).filter((f) => f.endsWith('.db')).length,
       ).toBeLessThanOrEqual(3);
 
-      // Migrate from v6 -> v7 with a backup.
-      const mig7 = runMigrations(opened.db, opened.backupsDir, [
+      // Migrate from v7 -> v8 with a backup.
+      const mig8 = runMigrations(opened.db, opened.backupsDir, [
         ...MIGRATIONS,
         {
-          version: 7,
+          version: 8,
           name: 'test-col',
           sql: 'ALTER TABLE threads ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;',
         },
       ]);
-      expect(mig7.fromVersion).toBe(6);
-      expect(mig7.toVersion).toBe(7);
-      expect(mig7.backupPath).not.toBeNull();
-      expect(existsSync(mig7.backupPath ?? '')).toBe(true);
+      expect(mig8.fromVersion).toBe(7);
+      expect(mig8.toVersion).toBe(8);
+      expect(mig8.backupPath).not.toBeNull();
+      expect(existsSync(mig8.backupPath ?? '')).toBe(true);
       expect(settings.get('theme')).toBe('bw');
     } finally {
       opened.close();
