@@ -52,6 +52,8 @@ export interface PermissionGuardDeps {
   audit: AuditLogRepo;
   settings: SettingsRepo;
   redactor: Redactor;
+  /** CR-010: optional trust lookup so allow-everything is never active on untrusted projects. */
+  isProjectTrusted?: ((projectId: string) => boolean) | undefined;
 }
 
 /**
@@ -64,23 +66,47 @@ export class PermissionGuard {
   private readonly audit: AuditLogRepo;
   private readonly settings: SettingsRepo;
   private readonly redactor: Redactor;
+  private readonly isProjectTrusted: ((projectId: string) => boolean) | undefined;
 
   constructor(deps: PermissionGuardDeps) {
     this.rules = deps.rules;
     this.audit = deps.audit;
     this.settings = deps.settings;
     this.redactor = deps.redactor;
+    this.isProjectTrusted = deps.isProjectTrusted;
   }
 
-  getAllowEverything(): AllowEverythingConfig {
+  getAllowEverything(projectId?: string | null): AllowEverythingConfig {
+    if (projectId) {
+      const projRaw = this.settings.get(`${ALLOW_EVERYTHING_SETTINGS_KEY}.${projectId}`);
+      const projParsed = allowEverythingConfigSchema.safeParse(projRaw);
+      if (projParsed.success) {
+        return projParsed.data;
+      }
+      return { ...DEFAULT_ALLOW_EVERYTHING };
+    }
     const raw = this.settings.get(ALLOW_EVERYTHING_SETTINGS_KEY);
     const parsed = allowEverythingConfigSchema.safeParse(raw);
     return parsed.success ? parsed.data : { ...DEFAULT_ALLOW_EVERYTHING };
   }
 
-  setAllowEverything(next: AllowEverythingConfig): AllowEverythingConfig {
+  setAllowEverything(
+    next: AllowEverythingConfig,
+    projectId?: string | null,
+  ): AllowEverythingConfig {
     const validated = allowEverythingConfigSchema.parse(next);
-    this.settings.set(ALLOW_EVERYTHING_SETTINGS_KEY, validated);
+    if (
+      projectId &&
+      (validated.directEnabled || validated.dockerEnabled) &&
+      this.isProjectTrusted &&
+      !this.isProjectTrusted(projectId)
+    ) {
+      throw new Error('Allow everything cannot be enabled on an untrusted project (CR-010).');
+    }
+    const key = projectId
+      ? `${ALLOW_EVERYTHING_SETTINGS_KEY}.${projectId}`
+      : ALLOW_EVERYTHING_SETTINGS_KEY;
+    this.settings.set(key, validated);
     return validated;
   }
 
@@ -183,9 +209,12 @@ export class PermissionGuard {
       };
     }
 
-    const allowEverything = this.getAllowEverything();
+    const allowEverything = this.getAllowEverything(projectId);
+    const projectTrusted = !projectId || !this.isProjectTrusted || this.isProjectTrusted(projectId);
+    // CR-010: Allow everything is NEVER active on untrusted projects.
     const envAllowAllOn =
-      env === 'docker' ? allowEverything.dockerEnabled : allowEverything.directEnabled;
+      projectTrusted &&
+      (env === 'docker' ? allowEverything.dockerEnabled : allowEverything.directEnabled);
 
     // 3. Explicit ASK rules beat allow rules and policy shortcuts.
     const askMatch = this.findMatchingRule(
@@ -216,17 +245,15 @@ export class PermissionGuard {
       };
     }
 
-    // 5. Taint rule (F-18): network actions ask again after untrusted content was read.
+    // 5. Taint rule (F-18 / CR-010): network actions ALWAYS ask again after untrusted content was read.
     if (tainted && effectiveRiskTier === 'network') {
-      if (!(envAllowAllOn && allowEverything.overrideTaint)) {
-        return {
-          decision: 'ask',
-          effectiveRiskTier,
-          reason: 'Run read untrusted content; network actions must ask again (taint rule).',
-          matchedRuleId: null,
-          suggestedPattern,
-        };
-      }
+      return {
+        decision: 'ask',
+        effectiveRiskTier,
+        reason: 'Run read untrusted content; network actions must ask again (taint rule, CR-010).',
+        matchedRuleId: null,
+        suggestedPattern,
+      };
     }
 
     // 6. Outside-project paths require explicit rule or allowEverything.allowOutsideProject.

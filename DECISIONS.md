@@ -77,6 +77,18 @@
 ### WP-15 note · 2026-12-29
 - `projects.list` is added as **read-only** (`{ id, name, path, trust }`) in WP-15 so the Scopes matrix can populate its project dropdown. **M22 (`WP-28` Workspace and transfer) will extend `projects.*`** with full CRUD and project trust management.
 
+### CR-010 · 2026-12-29 (tightens CR-008)
+- **Requested by:** User (WP-16 Gate 1 & Gate 2 confirmation)
+- **What:** **CONFIRMS** keeping `CR-008` ("Allow everything" available for both Direct and Docker) with tightened guardrails: default **OFF**, scoped **per project** (never global), **refused in untrusted projects**, visible banner while active, automatic snapshot hook before every step while enabled (wired in `WP-17`), explicit `deny` rules always win, audit log kept, and **taint always asks** (no `overrideTaint` bypass when tainted).
+- **Affects:** `M12` (`PermissionGuard`), `M13` (`WP-16`), `M15` (`WP-17`), desktop UI banner.
+- **Status:** approved
+
+### CR-011 · 2026-12-29
+- **Requested by:** User (WP-16 Gate 1 #10)
+- **What:** Add **Migration 7** tables **`worktrees`** and **`snapshots`** (owner `M13`) in `athanga.db` so worktree and snapshot metadata survive restarts, link to `project_id` for `F-36` cleanup, and support startup leftover checks.
+- **Affects:** `packages/core/src/db/migrations.ts`, `packages/core/src/env/`.
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 

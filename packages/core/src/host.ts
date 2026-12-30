@@ -18,7 +18,15 @@ import {
 } from './db/repositories.js';
 import { EventBus } from './event-bus.js';
 import { RotatingJsonLogger, createSilentLogger, type Logger } from './logger.js';
-import { EnvManager } from './env/manager.js';
+import {
+  DockerBackend,
+  EnvManager,
+  GitService,
+  SnapshotService,
+  SnapshotsRepo,
+  WorktreeManager,
+  WorktreesRepo,
+} from './env/index.js';
 import { McpManager, McpServersRepo } from './mcp/index.js';
 import { PluginInstallRepo, PluginManager, createSkillTool } from './plugins/index.js';
 import {
@@ -357,6 +365,8 @@ export class CoreHost {
             audit: auditRepo,
             settings: settingsRepo,
             redactor: this.redactor,
+            isProjectTrusted: (projectId) =>
+              projectsLookupRepo.getById(projectId)?.trust === 'trusted',
           });
           this.permissionGuard = guard;
           this.permissionsService.attach({
@@ -366,7 +376,18 @@ export class CoreHost {
             audit: auditRepo,
             redactor: this.redactor,
           });
+          const gitService = new GitService();
+          const worktreesRepo = new WorktreesRepo(opened.db);
+          const snapshotsRepo = new SnapshotsRepo(opened.db);
+          const worktreeManager = new WorktreeManager(dataDir, gitService, worktreesRepo);
+          const snapshotService = new SnapshotService(dataDir, gitService, snapshotsRepo);
+          const dockerBackend = new DockerBackend();
           const envManager = new EnvManager({
+            git: gitService,
+            projects: projectsLookupRepo,
+            worktrees: worktreeManager,
+            snapshots: snapshotService,
+            docker: dockerBackend,
             isFolderGranted: (folderPath) => {
               if (this.control?.hasFolderGrant(folderPath)) {
                 return true;
@@ -376,6 +397,15 @@ export class CoreHost {
                 .get(folderPath) as { id: string } | undefined;
               return Boolean(row);
             },
+          });
+          void envManager.runStartupLeftoverChecks().then((res) => {
+            if (
+              res.missingWorktreeIds.length > 0 ||
+              res.orphanWorktreeDirs.length > 0 ||
+              res.cleanedContainers.length > 0
+            ) {
+              this.logger.info('Environment startup leftover check', res);
+            }
           });
           this.envManager = envManager;
           this.envService.attach(envManager);

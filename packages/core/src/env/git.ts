@@ -1,4 +1,7 @@
-import { spawnManaged, type ProcessRunResult } from '@athanga/shared/process';
+import { spawn } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { cleanEnv, spawnManaged, type ProcessRunResult } from '@athanga/shared/process';
 import { CoreError } from '../router.js';
 import type { GitCheckResult, GitCommitSummary, GitStatusEntry, GitStatusResult } from './types.js';
 
@@ -177,6 +180,196 @@ export class GitService {
     if (res.exitCode !== 0) {
       throw new CoreError('TOOL_FAILED', res.stderr.trim() || 'git worktree remove failed');
     }
+  }
+
+  /**
+   * Executes git with explicit `extraEnv` (e.g. shadow `GIT_DIR`/`GIT_WORK_TREE`) and optional stdin.
+   * Always uses `shell: false` and cleaned base env (`F-03`).
+   */
+  async runWithEnv(
+    cwd: string,
+    args: readonly string[],
+    extraEnv: Record<string, string>,
+    stdinText?: string,
+    signal?: AbortSignal,
+  ): Promise<ProcessRunResult> {
+    const check = await this.check();
+    if (!check.available) {
+      throw new CoreError('ENV_UNAVAILABLE', check.error ?? 'Git is not available.');
+    }
+    if (stdinText === undefined) {
+      return spawnManaged(this.gitBinary, args, {
+        cwd,
+        timeoutMs: this.timeoutMs,
+        signal,
+        extraEnv,
+        shell: false,
+      }).done;
+    }
+    return new Promise<ProcessRunResult>((resolve, reject) => {
+      const child = spawn(this.gitBinary, args, {
+        cwd,
+        env: cleanEnv(undefined, process.env, extraEnv),
+        shell: false,
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      const outChunks: Buffer[] = [];
+      const errChunks: Buffer[] = [];
+      child.stdout.on('data', (c: Buffer) => outChunks.push(c));
+      child.stderr.on('data', (c: Buffer) => errChunks.push(c));
+      const timer = setTimeout(() => child.kill(), this.timeoutMs);
+      child.once('error', (err) => {
+        clearTimeout(timer);
+        reject(new CoreError('ENV_UNAVAILABLE', `Could not execute git: ${err.message}`));
+      });
+      child.once('close', (code) => {
+        clearTimeout(timer);
+        resolve({
+          exitCode: code,
+          stdout: Buffer.concat(outChunks).toString('utf8'),
+          stderr: Buffer.concat(errChunks).toString('utf8'),
+          timedOut: false,
+          aborted: false,
+        });
+      });
+      child.stdin.end(stdinText, 'utf8');
+    });
+  }
+
+  /** Executes git returning raw stdout `Buffer` for byte-exact binary/CRLF snapshot restore. */
+  async runWithEnvBinary(
+    cwd: string,
+    args: readonly string[],
+    extraEnv: Record<string, string>,
+  ): Promise<{ exitCode: number | null; stdoutBuffer: Buffer; stderr: string }> {
+    const check = await this.check();
+    if (!check.available) {
+      throw new CoreError('ENV_UNAVAILABLE', check.error ?? 'Git is not available.');
+    }
+    return new Promise((resolve, reject) => {
+      const child = spawn(this.gitBinary, args, {
+        cwd,
+        env: cleanEnv(undefined, process.env, extraEnv),
+        shell: false,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      const outChunks: Buffer[] = [];
+      const errChunks: Buffer[] = [];
+      child.stdout.on('data', (c: Buffer) => outChunks.push(c));
+      child.stderr.on('data', (c: Buffer) => errChunks.push(c));
+      const timer = setTimeout(() => child.kill(), this.timeoutMs);
+      child.once('error', (err) => {
+        clearTimeout(timer);
+        reject(new CoreError('ENV_UNAVAILABLE', `Could not execute git: ${err.message}`));
+      });
+      child.once('close', (code) => {
+        clearTimeout(timer);
+        resolve({
+          exitCode: code,
+          stdoutBuffer: Buffer.concat(outChunks),
+          stderr: Buffer.concat(errChunks).toString('utf8'),
+        });
+      });
+    });
+  }
+
+  async isGitRepo(root: string): Promise<boolean> {
+    try {
+      const res = await this.run(root, ['rev-parse', '--show-toplevel']);
+      if (res.exitCode !== 0) {
+        return false;
+      }
+      const top = res.stdout.trim();
+      if (!top) {
+        return false;
+      }
+      const norm = (p: string) => {
+        const r = realpathSync(resolve(p));
+        return process.platform === 'win32' ? r.toLowerCase() : r;
+      };
+      return norm(top) === norm(root);
+    } catch {
+      return false;
+    }
+  }
+
+  async hasCommits(root: string): Promise<boolean> {
+    const res = await this.run(root, ['rev-parse', '--verify', 'HEAD']);
+    return res.exitCode === 0;
+  }
+
+  async currentBranch(root: string): Promise<string> {
+    const res = await this.run(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (res.exitCode !== 0) {
+      throw new CoreError('ENV_UNAVAILABLE', res.stderr.trim() || 'Could not determine branch.');
+    }
+    return res.stdout.trim();
+  }
+
+  async isClean(root: string): Promise<boolean> {
+    const res = await this.run(root, ['status', '--porcelain=v1']);
+    return res.exitCode === 0 && res.stdout.trim().length === 0;
+  }
+
+  async listIgnoredFiles(root: string): Promise<string[]> {
+    const res = await this.run(root, [
+      '-c',
+      'core.quotepath=false',
+      'ls-files',
+      '--others',
+      '--ignored',
+      '--exclude-standard',
+    ]);
+    if (res.exitCode !== 0) {
+      return [];
+    }
+    return res.stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+  }
+
+  async diffBetween(
+    worktreeRoot: string,
+    baseBranch: string,
+    _projectRoot?: string,
+  ): Promise<string> {
+    const res = await this.run(worktreeRoot, ['diff', baseBranch]);
+    return res.exitCode === 0 ? res.stdout : res.stderr.trim();
+  }
+
+  async mergeNoFf(
+    root: string,
+    branchName: string,
+  ): Promise<{ merged: boolean; conflicts: string[]; output: string }> {
+    const res = await this.run(root, ['merge', '--no-ff', '--no-edit', branchName]);
+    if (res.exitCode === 0) {
+      return { merged: true, conflicts: [], output: res.stdout.trim() };
+    }
+    const confRes = await this.run(root, ['diff', '--name-only', '--diff-filter=U']);
+    const conflicts = confRes.stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    await this.run(root, ['merge', '--abort']).catch(() => undefined);
+    return {
+      merged: false,
+      conflicts,
+      output: (res.stdout + res.stderr).trim(),
+    };
+  }
+
+  async deleteBranch(root: string, branchName: string, force = false): Promise<void> {
+    const res = await this.run(root, ['branch', force ? '-D' : '-d', branchName]);
+    if (res.exitCode !== 0) {
+      throw new CoreError('TOOL_FAILED', res.stderr.trim() || 'git branch delete failed');
+    }
+  }
+
+  async worktreePrune(root: string): Promise<void> {
+    await this.run(root, ['worktree', 'prune']);
   }
 
   async worktreeList(root: string): Promise<string[]> {

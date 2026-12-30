@@ -243,6 +243,41 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_plugin_installs_status ON plugin_installs(status);
     `,
   },
+  {
+    version: 7,
+    name: 'worktrees_and_snapshots',
+    sql: `
+      CREATE TABLE worktrees (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        label TEXT NULL,
+        branch_name TEXT NOT NULL,
+        base_branch TEXT NOT NULL,
+        root_path TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'merged', 'discarded', 'missing')) DEFAULT 'active',
+        include_uncommitted INTEGER NOT NULL CHECK (include_uncommitted IN (0, 1)) DEFAULT 0,
+        include_ignored INTEGER NOT NULL CHECK (include_ignored IN (0, 1)) DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_worktrees_project_id ON worktrees(project_id);
+
+      CREATE TABLE snapshots (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        env_root TEXT NOT NULL,
+        store_path TEXT NOT NULL,
+        commit_hash TEXT NOT NULL,
+        label TEXT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('manual', 'step', 'pre_rollback', 'baseline')) DEFAULT 'manual',
+        file_count INTEGER NOT NULL DEFAULT 0,
+        total_bytes INTEGER NOT NULL DEFAULT 0,
+        skipped_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_snapshots_project_root ON snapshots(project_id, env_root);
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {

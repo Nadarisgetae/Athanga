@@ -1,14 +1,14 @@
 # PROGRESS
 
-Last updated: 2026-12-29
-Repository state: clean (WP-15 DONE, 140/140 tests + Electron smoke PASS, tagged `wp-15-done`)
+Last updated: 2026-12-30
+Repository state: clean (WP-16 DONE, 144/144 tests + demo + Electron smoke PASS, tagged `wp-16-done`; Docker marked built, not verified on real Docker)
 
 ## Current position
-Current WP: WP-16 · M13-B Environments: worktrees, snapshots, Docker
-Stage: WAITING TO START (WP-15 closed)
+Current WP: WP-17 · M15 Agent runtime
+Stage: WAITING TO START (WP-16 closed)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-15 (and tag `wp-15-done`), then begin Stage 1 (EXPLAIN) for WP-16.
-Waiting for the user: permission to merge/push WP-15 and explain WP-16
+Next step for the AI: Wait for user permission to merge/push WP-16 (and tag `wp-16-done`), then begin Stage 1 (EXPLAIN) for WP-17.
+Waiting for the user: permission to merge/push WP-16 and explain WP-17
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -28,7 +28,8 @@ Waiting for the user: permission to merge/push WP-15 and explain WP-16
 | WP-12 | M11 Scope resolver | DONE | `wp-12-done` | 2026-12-28 | 122/122 tests, Migration 4 `scope_rules`, `ScopeResolver`, cached `ProjectConfigLoader` (64 KB cap + watcher invalidation), untrusted narrowing, live `ToolRegistry` gating, Electron smoke PASS; merged & pushed. |
 | WP-13 | M9 MCP client | DONE | `wp-13-done` | 2026-12-29 | 125/125 tests, Migration 5 `mcp_servers`, `@modelcontextprotocol/client@2.4.0` (Streamable HTTP + legacy HTTP+SSE + stdio verified), triple gate, fingerprint approval, OAuth PKCE, vault `oauthTokens`, 8 KB redacted stderr, Electron smoke PASS. |
 | WP-14 | M10-A Plugin host (local folders) | DONE | `wp-14-done` | 2026-12-29 | 128/128 tests, Migration 6 `plugin_installs`, `yaml@2.9.1`, staging+hash+move, grant-gated inspect, read-only `Skill` tool, shell syntax blocked, dual MCP config, `/` menu in `ChatPanel`, `demo-plugins.mjs` & Electron smoke PASS; merged & pushed. |
-| WP-15 | M23-B Settings: Extensions, Scopes & Permissions | DONE | `wp-15-done` | 2026-12-29 | 140/140 tests, `ExtensionsPanel`, `ScopesPanel` (collapsible grouped matrix w/ nested tools + exact `scopes.resolve` reason), `PermissionsPanel` (200-row audit paging + Core filter), read-only `projects.list`, `seed-demo-project.mjs`, live stream patching, real Electron smoke PASS. |
+| WP-15 | M23-B Settings: Extensions, Scopes & Permissions | DONE | `wp-15-done` | 2026-12-29 | 140/140 tests, `ExtensionsPanel`, `ScopesPanel` (collapsible grouped matrix w/ nested tools + exact `scopes.resolve` reason), `PermissionsPanel` (200-row audit paging + Core filter), read-only `projects.list`, `seed-demo-project.mjs`, live stream patching, real Electron smoke PASS; merged & pushed. |
+| WP-16 | M13-B Environments: worktrees, snapshots, Docker | DONE | `wp-16-done` | 2026-12-30 | 144/144 tests, `CR-010`/`CR-011`, Migration 7 (`worktrees`, `snapshots`), shadow-git snapshots (CRLF/binary/spaces byte-exact, caps, WP-07 deny list, pre-rollback undo), worktrees (dirty merge refusal, conflict report), policy engine, **Docker backend built, not verified on real Docker**, `demo-worktree-snapshot.mjs` & Electron smoke PASS. |
 | WP-31 | M24 Licensing | TODO | — | 2026-12-29 | Restored per `CR-009`: one-time license key (no free trial / no subscription). |
 
 ## Issues
@@ -50,6 +51,8 @@ Waiting for the user: permission to merge/push WP-15 and explain WP-16
 - CR-007: `vault.setEnabled`, `vault.reorder`, `gateway.getConfig`/`setConfig`, `settings` keys, `System test` tab, no Zustand yet, show all catalog models with below-floor warning.
 - CR-008: "Allow everything" offered for both Direct and Docker (default OFF), with granular reach & access control managed in Settings → Permissions; explicit `deny` always wins.
 - CR-009: Supersedes `CR-004` — Athanga WILL be sold via a one-time license key (`WP-31`/`M24` restored; no free trial / no subscription). Third-party plugin licenses matter; no third-party plugins bundled.
+- CR-010: Confirms `CR-008` with tightened guardrails — default OFF, per project, never on untrusted projects, visible banner while ON, snapshot-before-step hook, `deny` wins, audit kept, taint always asks (no `overrideTaint`).
+- CR-011: Migration 7 adds `worktrees` and `snapshots` tables (owner `M13`) for persistence, `F-36` cleanup, and startup leftover checks.
 
 ## How to resume
 1) Read `DOCS/ATHANG_MASTER_PLAN.md`, `SKILLS FOR CODING/ANDREJ`, and this file.

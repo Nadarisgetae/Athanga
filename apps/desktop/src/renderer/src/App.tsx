@@ -551,6 +551,25 @@ export function App() {
       </nav>
 
       <main className={view === 'chat' ? 'content content-full' : 'content'}>
+        {(allowEverything?.directEnabled || allowEverything?.dockerEnabled) && (
+          <section
+            className="approval-banner"
+            role="status"
+            aria-label="Allow everything active"
+            data-testid="allow-everything-banner"
+          >
+            <strong>Allow everything is ON</strong> (
+            {[
+              allowEverything.directEnabled ? 'Direct' : null,
+              allowEverything.dockerEnabled ? 'Docker' : null,
+            ]
+              .filter(Boolean)
+              .join(' & ')}
+            ) — enabled actions run without asking. Explicit Deny rules still win, and tainted
+            network actions still ask (CR-010).
+          </section>
+        )}
+
         <ApprovalBanner
           client={clientRef.current}
           approvals={pendingApprovals}
