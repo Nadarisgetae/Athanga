@@ -1,14 +1,14 @@
 # PROGRESS
 
-Last updated: 2026-12-30
-Repository state: clean (WP-17 DONE, 150/150 tests + demo + Electron smoke PASS, tagged `wp-17-done`)
+Last updated: 2026-12-31
+Repository state: clean (AC-1 DONE, 159/159 tests + Electron smoke PASS, tagged `ac-1-done` on `ac-1-keys-api-details`)
 
 ## Current position
-Current WP: WP-18 · M16 Agent and team definition files
-Stage: WAITING TO START (WP-17 closed)
+Current WP: AC-1 · Keys and API details (LimitTracker)
+Stage: COMPLETE (awaiting user permission to merge/push, then begin WP-18)
 Current task: none
-Next step for the AI: Wait for user permission to merge/push WP-17 (and tag `wp-17-done`), then begin Stage 1 (EXPLAIN) for WP-18.
-Waiting for the user: permission to merge/push WP-17 and explain WP-18
+Next step for the AI: Wait for user permission to merge `ac-1-keys-api-details` into `main`, push to `origin` (with `ac-1-done`), and begin Stage 1 (EXPLAIN) for WP-18.
+Waiting for the user: permission to merge/push AC-1 and start WP-18
 
 ## Work packages
 | WP | Module | Status | Tag | Date | Notes |
@@ -30,7 +30,8 @@ Waiting for the user: permission to merge/push WP-17 and explain WP-18
 | WP-14 | M10-A Plugin host (local folders) | DONE | `wp-14-done` | 2026-12-29 | 128/128 tests, Migration 6 `plugin_installs`, `yaml@2.9.1`, staging+hash+move, grant-gated inspect, read-only `Skill` tool, shell syntax blocked, dual MCP config, `/` menu in `ChatPanel`, `demo-plugins.mjs` & Electron smoke PASS; merged & pushed. |
 | WP-15 | M23-B Settings: Extensions, Scopes & Permissions | DONE | `wp-15-done` | 2026-12-29 | 140/140 tests, `ExtensionsPanel`, `ScopesPanel` (collapsible grouped matrix w/ nested tools + exact `scopes.resolve` reason), `PermissionsPanel` (200-row audit paging + Core filter), read-only `projects.list`, `seed-demo-project.mjs`, live stream patching, real Electron smoke PASS; merged & pushed. |
 | WP-16 | M13-B Environments: worktrees, snapshots, Docker | DONE | `wp-16-done` | 2026-12-30 | 144/144 tests, `CR-010`/`CR-011`, Migration 7 (`worktrees`, `snapshots`), shadow-git snapshots (CRLF/binary/spaces byte-exact, caps, WP-07 deny list, pre-rollback undo), worktrees (dirty merge refusal, conflict report), policy engine, **Docker backend built, not verified on real Docker**, `demo-worktree-snapshot.mjs` & Electron smoke PASS; merged & pushed. |
-| WP-17 | M15 Agent runtime | DONE | `wp-17-done` | 2026-12-30 | 150/150 tests, `CR-012` (`packages/core/src/runtime/`), Migration 8 (`runs`, `run_events`, `checkpoints`), `RunConversationSource` (`F-14`, trimming only), `LoopDetector` (incl. `A,B,A,B`), crash recovery (`result_unknown`, expired approvals), cancel, quota/license pauses, subagent caps, redaction & 32 KB event cap, `demo-agent-runtime.mjs` & Electron smoke PASS. |
+| WP-17 | M15 Agent runtime | DONE | `wp-17-done` | 2026-12-30 | 150/150 tests, `CR-012` (`packages/core/src/runtime/`), Migration 8 (`runs`, `run_events`, `checkpoints`), `RunConversationSource` (`F-14`, trimming only), `LoopDetector` (incl. `A,B,A,B`), crash recovery (`result_unknown`, expired approvals), cancel, quota/license pauses, subagent caps, redaction & 32 KB event cap, `demo-agent-runtime.mjs` & Electron smoke PASS; merged & pushed. |
+| AC-1 | M4/M5/M23 Keys & API details (`LimitTracker`) | DONE | `ac-1-done` | 2026-12-31 | 159/159 tests, Migration 9 (`key_groups`, `limit_reports`, `usage`/`provider_keys` additive cols), DST-aware UTC/Pacific resets, Groq RPD/TPM mapping, drift, proposed shared groups, `keys.*` RPCs, `freeModelsOnly`, 3-level monochrome UI (both tabs kept per Q1), 24 h hourly table, 5-min OpenRouter poll, Electron smoke PASS. |
 | WP-31 | M24 Licensing | TODO | — | 2026-12-29 | Restored per `CR-009`: one-time license key (no free trial / no subscription). |
 
 ## Issues
@@ -55,6 +56,7 @@ Waiting for the user: permission to merge/push WP-17 and explain WP-18
 - CR-010: Confirms `CR-008` with tightened guardrails — default OFF, per project, never on untrusted projects, visible banner while ON, snapshot-before-step hook, `deny` wins, audit kept, taint always asks (no `overrideTaint`).
 - CR-011: Migration 7 adds `worktrees` and `snapshots` tables (owner `M13`) for persistence, `F-36` cleanup, and startup leftover checks.
 - CR-012: Agent runtime (`M15`) placed in `packages/core/src/runtime/` instead of a separate `packages/agents/` package (revisit at `WP-26`).
+- AC-1 note: Both `Keys & providers` and `Keys & API details` tabs kept side-by-side until user review; manual limits, 5-min OpenRouter poll, global `Use free models only` (OFF default), 24 h hourly table (no charts), proposed shared groups (confirm/decline).
 
 ## How to resume
 1) Read `DOCS/ATHANG_MASTER_PLAN.md`, `SKILLS FOR CODING/ANDREJ`, and this file.

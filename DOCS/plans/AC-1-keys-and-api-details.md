@@ -1,7 +1,7 @@
 # IMPLEMENTATION PLAN: AC-1 · Keys and API details (LimitTracker)
 
 Date: 2026-12-31  
-Status: **DRAFT — awaiting Gate 2 approval**  
+Status: **DONE — Checkpoint A & Checkpoint B complete (`ac-1-done`, 159/159 tests + Electron smoke PASS)**  
 Branch (once approved): `ac-1-keys-api-details` (branched from `main` after merging `WP-17`)  
 Source spec: `DOCS/plans/Additional_componenet-1--`  
 Follows: `DOCS/ATHANG_MASTER_PLAN.md` (§2.4, M4, M5, M23, F-05, F-09, F-35) and `SKILLS FOR CODING/ANDREJ`
@@ -138,11 +138,11 @@ Follows: `DOCS/ATHANG_MASTER_PLAN.md` (§2.4, M4, M5, M23, F-05, F-09, F-35) and
 
 ## E. Definition of Done
 
-- [ ] Both Checkpoint A and Checkpoint B reported and approved.
-- [ ] Every test listed in §A passes (incl. DST resets, Groq RPD/TPM, drift, shared-group single counting, rebuild from `usage`, router ranking, zero full keys in DOM).
-- [ ] Level 1 shows active keys and tightest remaining limit without opening anything.
-- [ ] Request-only providers still show token traffic with `"no token limit known"`.
-- [ ] Existing `Keys & providers` tab remains intact alongside `Keys & API details`.
+- [x] Both Checkpoint A and Checkpoint B reported and approved.
+- [x] Every test listed in §A passes (incl. DST resets, Groq RPD/TPM, drift, shared-group single counting, rebuild from `usage`, router ranking, zero full keys in DOM).
+- [x] Level 1 shows active keys and tightest remaining limit without opening anything.
+- [x] Request-only providers still show token traffic with `"no token limit known"`.
+- [x] Existing `Keys & providers` tab remains intact alongside `Keys & API details`.
 
 ---
 

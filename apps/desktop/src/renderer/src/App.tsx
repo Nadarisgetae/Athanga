@@ -8,6 +8,7 @@ import {
   type McpServerItem,
   type PluginItem,
 } from './components/ExtensionsPanel.js';
+import { KeysApiDetailsPanel, type KeysOverviewData } from './components/KeysApiDetailsPanel.js';
 import {
   KeysPanel,
   type GatewayKeyStatus,
@@ -31,7 +32,8 @@ import { RendererRpcClient } from './rpc-client.js';
 import { patchById, type ScopeToolEntry } from './settings-utils.js';
 
 type PrimaryView = 'chat' | 'settings';
-type SettingsTab = 'keys' | 'models' | 'extensions' | 'scopes' | 'permissions' | 'system';
+type SettingsTab =
+  'keys' | 'keys-api' | 'models' | 'extensions' | 'scopes' | 'permissions' | 'system';
 
 interface ThreadItem {
   id: string;
@@ -74,6 +76,9 @@ export function App() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatusInfo | null>(null);
   const [vaultKeys, setVaultKeys] = useState<VaultKeyItem[]>([]);
   const [gatewayStatuses, setGatewayStatuses] = useState<GatewayKeyStatus[]>([]);
+  const [keysOverview, setKeysOverview] = useState<KeysOverviewData | null>(null);
+  const [keysOverviewError, setKeysOverviewError] = useState<string | null>(null);
+  const [keysEventTick, setKeysEventTick] = useState(0);
   const [catalog, setCatalog] = useState<ModelCatalogEntry[]>([]);
   const [gatewayConfig, setGatewayConfig] = useState<GatewayConfigData | null>(null);
   const [threads, setThreads] = useState<ThreadItem[]>([]);
@@ -195,6 +200,20 @@ export function App() {
     [],
   );
 
+  const fetchKeysOverview = useCallback(async (client: RendererRpcClient) => {
+    try {
+      const res = await client.request<KeysOverviewData>('keys.overview', {});
+      setKeysOverview(res.result);
+      setKeysOverviewError(null);
+    } catch (err) {
+      setKeysOverviewError(
+        err && typeof err === 'object' && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : String(err),
+      );
+    }
+  }, []);
+
   const refreshAll = useCallback(
     async (client: RendererRpcClient) => {
       const [
@@ -242,6 +261,7 @@ export function App() {
         }),
         fetchExtensions(client),
         fetchScopes(client, scopeMode, scopeProjectId),
+        fetchKeysOverview(client),
       ]);
     },
     [
@@ -249,6 +269,7 @@ export function App() {
       auditQuery,
       fetchAudit,
       fetchExtensions,
+      fetchKeysOverview,
       fetchScopes,
       scopeMode,
       scopeProjectId,
@@ -295,6 +316,9 @@ export function App() {
         void client.subscribe('plugins').catch((err) => {
           setNotice(`Plugins subscribe error: ${JSON.stringify(err)}`);
         });
+        void client.subscribe('keys').catch((err) => {
+          setNotice(`Keys subscribe error: ${JSON.stringify(err)}`);
+        });
         void refreshAll(client).catch((err) => {
           setNotice(`Load error: ${JSON.stringify(err)}`);
         });
@@ -316,6 +340,11 @@ export function App() {
           } else if (payload?.plugin) {
             setPlugins((prev) => patchById(prev, 'upsert', payload.plugin!));
           }
+          return;
+        }
+        if (event.stream === 'keys') {
+          setKeysEventTick((t) => t + 1);
+          void fetchKeysOverview(client);
           return;
         }
         if (event.stream === 'approvals') {
@@ -384,7 +413,7 @@ export function App() {
       client.detach();
       clientRef.current = null;
     };
-  }, [refreshAll]);
+  }, [fetchKeysOverview, refreshAll]);
 
   const handlePing = async () => {
     const client = clientRef.current;
@@ -492,6 +521,13 @@ export function App() {
               onClick={() => setSettingsTab('keys')}
             >
               Keys &amp; providers
+            </button>
+            <button
+              type="button"
+              className={settingsTab === 'keys-api' ? 'nav-btn active' : 'nav-btn'}
+              onClick={() => setSettingsTab('keys-api')}
+            >
+              Keys &amp; API details
             </button>
             <button
               type="button"
@@ -619,6 +655,22 @@ export function App() {
             onRefresh={refreshActive}
             onNotice={setNotice}
             onGoToModels={() => setSettingsTab('models')}
+          />
+        )}
+
+        {view === 'settings' && settingsTab === 'keys-api' && (
+          <KeysApiDetailsPanel
+            client={clientRef.current}
+            overview={keysOverview}
+            loadError={keysOverviewError}
+            eventTick={keysEventTick}
+            onRefreshOverview={async () => {
+              if (clientRef.current) {
+                await fetchKeysOverview(clientRef.current);
+              }
+            }}
+            onGoToKeys={() => setSettingsTab('keys')}
+            onNotice={setNotice}
           />
         )}
 

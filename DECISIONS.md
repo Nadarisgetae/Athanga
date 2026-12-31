@@ -96,6 +96,12 @@
 - **Affects:** `packages/core/src/runtime/`.
 - **Status:** approved
 
+### AC-1 note · 2026-12-31
+- **Migration 9 (`ac1_keys_and_limit_tracker`):** Purely additive columns on `usage` (`tokens_estimated`, `request_kind`) and `provider_keys` (`group_id`, `tier`, `limit_overrides_json`), plus new tables `key_groups` and `limit_reports`.
+- **UI & behavior choices (Q0–Q6):** Both `Keys & providers` and `Keys & API details` tabs kept side-by-side until review; typed manual limits (`Set by you`); 5-minute OpenRouter `GET /api/v1/key` poll while page is open; global `Use free models only` switch (default OFF); plain 24 h hourly table (no charts in v1); auto-detected shared-limit groups proposed for user confirmation (never grouped silently).
+- **Affects:** `packages/shared`, `packages/gateway`, `packages/core`, `packages/fake-provider`, `apps/desktop`.
+- **Status:** approved
+
 ## Technology checks
 Verified against `registry.npmjs.org` on **2026-12-25** (14-day cutoff: **2026-12-11**). `pnpm audit`: no known vulnerabilities.
 
