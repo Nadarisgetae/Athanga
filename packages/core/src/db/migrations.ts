@@ -278,6 +278,64 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_snapshots_project_root ON snapshots(project_id, env_root);
     `,
   },
+  {
+    version: 8,
+    name: 'agent_runtime_runs_events_checkpoints',
+    sql: `
+      CREATE TABLE runs (
+        id TEXT PRIMARY KEY,
+        parent_run_id TEXT NULL REFERENCES runs(id) ON DELETE SET NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        project_id TEXT NOT NULL,
+        env_kind TEXT NOT NULL CHECK (env_kind IN ('direct', 'worktree', 'docker')),
+        env_root TEXT NOT NULL,
+        worktree_id TEXT NULL,
+        agent_spec_json TEXT NOT NULL,
+        task_text TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'waiting_approval', 'paused', 'done', 'failed', 'cancelled')) DEFAULT 'queued',
+        pause_reason TEXT NULL CHECK (pause_reason IN ('quota', 'license', 'limit', 'loop', 'user', 'crash', 'auth', 'provider', 'context_limit')),
+        pause_detail TEXT NULL,
+        retry_at TEXT NULL,
+        tainted INTEGER NOT NULL CHECK (tainted IN (0, 1)) DEFAULT 0,
+        steps_used INTEGER NOT NULL DEFAULT 0,
+        step_budget INTEGER NOT NULL DEFAULT 30,
+        tokens_used INTEGER NOT NULL DEFAULT 0,
+        requests_used INTEGER NOT NULL DEFAULT 0,
+        subagents_spawned INTEGER NOT NULL DEFAULT 0,
+        consecutive_failures INTEGER NOT NULL DEFAULT 0,
+        loop_warned INTEGER NOT NULL CHECK (loop_warned IN (0, 1)) DEFAULT 0,
+        limits_json TEXT NOT NULL DEFAULT '{}',
+        closing_claim TEXT NULL,
+        error_message TEXT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_runs_project_state ON runs(project_id, state);
+      CREATE INDEX idx_runs_parent ON runs(parent_run_id);
+
+      CREATE TABLE run_events (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(run_id, seq)
+      );
+      CREATE INDEX idx_run_events_run_seq ON run_events(run_id, seq);
+
+      CREATE TABLE checkpoints (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        step_index INTEGER NOT NULL,
+        snapshot_id TEXT NULL,
+        in_flight_tool_id TEXT NULL,
+        state_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_checkpoints_run_step ON checkpoints(run_id, step_index);
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {
