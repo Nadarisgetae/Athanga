@@ -336,6 +336,48 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_checkpoints_run_step ON checkpoints(run_id, step_index);
     `,
   },
+  {
+    version: 9,
+    name: 'ac1_keys_and_limit_tracker',
+    sql: `
+      -- Purely additive schema changes for AC-1 (usage already has input_tokens & output_tokens!).
+      ALTER TABLE usage ADD COLUMN tokens_estimated INTEGER NOT NULL CHECK (tokens_estimated IN (0, 1)) DEFAULT 0;
+      ALTER TABLE usage ADD COLUMN request_kind TEXT NOT NULL CHECK (request_kind IN ('chat', 'completion', 'test')) DEFAULT 'chat';
+
+      CREATE TABLE key_groups (
+        id TEXT PRIMARY KEY,
+        provider_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        owner_hint TEXT NULL,
+        origin TEXT NOT NULL CHECK (origin IN ('auto', 'manual')) DEFAULT 'manual',
+        confirmed INTEGER NOT NULL CHECK (confirmed IN (0, 1)) DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_key_groups_provider ON key_groups(provider_id);
+
+      ALTER TABLE provider_keys ADD COLUMN group_id TEXT NULL REFERENCES key_groups(id) ON DELETE SET NULL;
+      ALTER TABLE provider_keys ADD COLUMN tier TEXT NOT NULL CHECK (tier IN ('free', 'paid', 'unknown')) DEFAULT 'unknown';
+      ALTER TABLE provider_keys ADD COLUMN limit_overrides_json TEXT NOT NULL DEFAULT '{}';
+
+      CREATE TABLE limit_reports (
+        id TEXT PRIMARY KEY,
+        scope_type TEXT NOT NULL CHECK (scope_type IN ('key', 'group')),
+        scope_id TEXT NOT NULL,
+        provider_id TEXT NOT NULL,
+        model TEXT NOT NULL DEFAULT '*',
+        dimension TEXT NOT NULL CHECK (dimension IN ('requests', 'tokens_in', 'tokens_out', 'tokens_total', 'money')),
+        window_kind TEXT NOT NULL CHECK (window_kind IN ('minute', 'hour', 'day', 'month')),
+        limit_val REAL NULL,
+        remaining_val REAL NULL,
+        resets_at TEXT NULL,
+        source TEXT NOT NULL CHECK (source IN ('provider_live', 'provider_endpoint', 'counted', 'user', 'unknown')),
+        read_at TEXT NOT NULL,
+        drift REAL NULL,
+        UNIQUE(scope_type, scope_id, provider_id, model, dimension, window_kind)
+      );
+      CREATE INDEX idx_limit_reports_scope ON limit_reports(scope_type, scope_id);
+    `,
+  },
 ];
 
 export interface RunMigrationsResult {

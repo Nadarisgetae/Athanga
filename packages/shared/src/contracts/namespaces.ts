@@ -8,6 +8,7 @@ export const METHOD_NAMESPACES = {
   vault: 'M4',
   providers: 'M5',
   gateway: 'M5',
+  keys: 'M5',
   context: 'M6',
   tools: 'M8',
   mcp: 'M9',

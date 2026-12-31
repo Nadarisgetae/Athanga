@@ -1,4 +1,4 @@
-import { backoffDelayMs } from '@athanga/shared';
+import { backoffDelayMs, newId } from '@athanga/shared';
 import { ModelCatalog, meetsTaskQuality } from './catalog.js';
 import { createDecoderForProvider, getDialect } from './dialects/index.js';
 import { validateProviderBaseUrl } from './registry.js';
@@ -40,6 +40,37 @@ interface Candidate {
   remainingRequests: number | null;
   remainingTokens: number | null;
   limitSource: 'reported' | 'estimated' | 'unknown';
+  groupKey: string;
+}
+
+function estimateCanonicalTokens(req: CanonicalRequest): number {
+  const sysChars = req.system?.length ?? 0;
+  let msgChars = 0;
+  for (const m of req.messages) {
+    for (const p of m.parts) {
+      if (p.type === 'text') msgChars += p.text.length;
+      else if (p.type === 'toolResult') msgChars += p.content.length;
+      else if (p.type === 'toolCall') msgChars += JSON.stringify(p.input ?? {}).length;
+    }
+  }
+  return Math.max(1, Math.ceil((sysChars + msgChars) / 4));
+}
+
+function extractOpenRouterBodyHeaders(body: string): Record<string, string> | null {
+  try {
+    const parsed = JSON.parse(body) as { error?: { metadata?: { headers?: unknown } } };
+    const raw = parsed?.error?.metadata?.headers;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v === 'string' || typeof v === 'number') {
+        out[k.toLowerCase()] = String(v);
+      }
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  } catch {
+    return null;
+  }
 }
 
 interface KeyHealth {
@@ -242,6 +273,7 @@ export class ModelGateway {
       }
 
       const remaining = this.computeRemaining(key, undefined, usageToday.get(key.id));
+      const ranked = this.deps.limitTracker?.rankCandidate(key.id, '*', 1);
       return {
         keyId: key.id,
         providerId: key.providerId,
@@ -249,9 +281,15 @@ export class ModelGateway {
         last4: key.last4,
         purposes: key.purposes,
         state,
-        remainingRequests: remaining.requests,
-        remainingTokens: remaining.tokens,
-        limitSource: remaining.source,
+        remainingRequests: ranked ? ranked.effectiveRequests : remaining.requests,
+        remainingTokens: ranked ? ranked.effectiveTokens : remaining.tokens,
+        limitSource: ranked
+          ? ranked.isProviderReported
+            ? 'reported'
+            : ranked.effectiveRequests !== null || ranked.effectiveTokens !== null
+              ? 'estimated'
+              : 'unknown'
+          : remaining.source,
         cooldownUntil,
       };
     });
@@ -330,8 +368,10 @@ export class ModelGateway {
 
         const attemptStart = this.now();
         let emittedPartial = false;
+        let streamedChars = 0;
         let inputTokens = 0;
         let outputTokens = 0;
+        let reachedProvider = false;
         const rawToolCalls: Array<{
           id: string;
           name: string;
@@ -366,6 +406,22 @@ export class ModelGateway {
           break;
         }
 
+        const ratio =
+          this.deps.limitTracker?.getTokenCalibrationRatio?.(candidate.model.model) ?? 1;
+        const estimatedTokensIn = Math.max(
+          1,
+          Math.round(estimateCanonicalTokens(canonicalReq) * ratio),
+        );
+        const reservationId = newId();
+        this.deps.limitTracker?.onRequestStarted({
+          reservationId,
+          keyId: candidate.key.id,
+          providerId: candidate.provider.id,
+          model: candidate.model.model,
+          estimatedTokensIn,
+          kind: 'chat',
+        });
+
         yield { type: 'start', provider: candidate.provider.id, model: candidate.model.model };
 
         try {
@@ -393,16 +449,30 @@ export class ModelGateway {
               stallTimeoutMs: this.stallTimeoutMs,
               signal: options.signal,
               fetchImpl: this.fetchImpl,
-              onHeaders: (limits) => this.recordHeaders(candidate.key.id, limits),
+              onHeaders: (limits) => {
+                reachedProvider = true;
+                this.recordHeaders(candidate.key.id, limits);
+              },
+              onRawHeaders: (rawHeaders) => {
+                reachedProvider = true;
+                this.deps.limitTracker?.onProviderHeaders(
+                  candidate.key.id,
+                  candidate.provider.id,
+                  candidate.model.model,
+                  rawHeaders,
+                );
+              },
             },
           )) {
             const decoded = decoder.push(sseEvent);
             for (const ev of decoded) {
               if (ev.type === 'text') {
                 emittedPartial = true;
+                streamedChars += ev.delta.length;
                 yield { type: 'text', delta: ev.delta };
               } else if (ev.type === 'reasoning') {
                 emittedPartial = true;
+                streamedChars += ev.delta.length;
                 yield { type: 'reasoning', delta: ev.delta };
               } else if (ev.type === 'toolCall') {
                 rawToolCalls.push(ev);
@@ -438,14 +508,49 @@ export class ModelGateway {
             throw new StreamInterruptedError('Stream ended unexpectedly before completion');
           }
         } catch (err) {
+          const tokensEstimated = inputTokens === 0 && outputTokens === 0;
+          const outEst = Math.ceil(streamedChars / 4);
+          if (err instanceof ProviderHttpError) {
+            reachedProvider = true;
+            if (Object.keys(err.rawHeaders).length > 0) {
+              this.deps.limitTracker?.onProviderHeaders(
+                candidate.key.id,
+                candidate.provider.id,
+                candidate.model.model,
+                err.rawHeaders,
+              );
+            }
+            const bodyHeaders = extractOpenRouterBodyHeaders(err.body);
+            if (bodyHeaders) {
+              this.deps.limitTracker?.onProviderHeaders(
+                candidate.key.id,
+                candidate.provider.id,
+                candidate.model.model,
+                bodyHeaders,
+              );
+            }
+          }
           if (options.signal?.aborted) {
+            this.deps.limitTracker?.onRequestFailed({
+              reservationId,
+              keyId: candidate.key.id,
+              providerId: candidate.provider.id,
+              model: candidate.model.model,
+              reachedProvider,
+              estimatedTokensIn: inputTokens > 0 ? inputTokens : estimatedTokensIn,
+              estimatedTokensOut: outputTokens > 0 ? outputTokens : outEst,
+              errorMessage: 'cancelled',
+              kind: 'chat',
+            });
             this.recordUsageSafe(
               candidate,
-              inputTokens,
-              outputTokens,
+              inputTokens > 0 ? inputTokens : reachedProvider ? estimatedTokensIn : 0,
+              outputTokens > 0 ? outputTokens : outEst,
               attempt,
               'cancelled',
               attemptStart,
+              tokensEstimated,
+              'chat',
             );
             yield { type: 'error', code: 'CANCELLED', message: 'Request cancelled' };
             return;
@@ -453,13 +558,35 @@ export class ModelGateway {
 
           const info = classifyOutcome(err);
           lastOutcome = info.outcome;
+          this.deps.limitTracker?.onRequestFailed({
+            reservationId,
+            keyId: candidate.key.id,
+            providerId: candidate.provider.id,
+            model: candidate.model.model,
+            reachedProvider,
+            estimatedTokensIn: inputTokens > 0 ? inputTokens : estimatedTokensIn,
+            estimatedTokensOut: outputTokens > 0 ? outputTokens : outEst,
+            errorMessage: info.reason,
+            kind: 'chat',
+          });
+          if (info.isRateLimit) {
+            this.deps.limitTracker?.onRateLimited({
+              keyId: candidate.key.id,
+              providerId: candidate.provider.id,
+              model: candidate.model.model,
+              retryAfterMs: info.retryAfterMs,
+              reason: info.reason,
+            });
+          }
           this.recordUsageSafe(
             candidate,
-            inputTokens,
-            outputTokens,
+            inputTokens > 0 ? inputTokens : reachedProvider ? estimatedTokensIn : 0,
+            outputTokens > 0 ? outputTokens : outEst,
             attempt,
             info.outcome,
             attemptStart,
+            tokensEstimated,
+            'chat',
           );
 
           if (attempt <= this.retries) {
@@ -499,6 +626,14 @@ export class ModelGateway {
             this.pauseKey(candidate.key.id, 'auth');
           } else {
             this.pauseKey(candidate.key.id, 'circuit');
+          }
+          // Skip other keys in the same confirmed shared group after rate-limit exhaustion.
+          if (info.isRateLimit && candidate.groupKey.startsWith('group:')) {
+            for (let i = remaining.length - 1; i >= 0; i -= 1) {
+              if (remaining[i]?.groupKey === candidate.groupKey) {
+                remaining.splice(i, 1);
+              }
+            }
           }
           candidateFailed = true;
           break;
@@ -543,7 +678,30 @@ export class ModelGateway {
         }
 
         this.clearKeyPause(candidate.key.id);
-        this.recordUsageSafe(candidate, inputTokens, outputTokens, attempt, 'ok', attemptStart);
+        const tokensEstimated = inputTokens === 0 && outputTokens === 0;
+        const finalIn = tokensEstimated ? estimatedTokensIn : inputTokens;
+        const finalOut = tokensEstimated ? Math.ceil(streamedChars / 4) : outputTokens;
+        this.deps.limitTracker?.onRequestFinished({
+          reservationId,
+          keyId: candidate.key.id,
+          providerId: candidate.provider.id,
+          model: candidate.model.model,
+          tokensIn: finalIn,
+          tokensOut: finalOut,
+          estimated: tokensEstimated,
+          estimatedTokensIn,
+          kind: 'chat',
+        });
+        this.recordUsageSafe(
+          candidate,
+          finalIn,
+          finalOut,
+          attempt,
+          'ok',
+          attemptStart,
+          tokensEstimated,
+          'chat',
+        );
         if (inputTokens > 0 || outputTokens > 0) {
           yield { type: 'usage', usage: { inputTokens, outputTokens } };
         }
@@ -614,6 +772,17 @@ export class ModelGateway {
         const fimPath = provider.fimPath ?? '/fim/completions';
         const url = `${provider.baseUrl.replace(/\/+$/, '')}${fimPath}`;
 
+        const startedAt = this.now();
+        const estIn = Math.max(1, Math.ceil((options.prefix.length + options.suffix.length) / 4));
+        const resId = newId();
+        this.deps.limitTracker?.onRequestStarted({
+          reservationId: resId,
+          keyId: key.id,
+          providerId: provider.id,
+          model: model.model,
+          estimatedTokensIn: estIn,
+          kind: 'completion',
+        });
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), this.completeTimeoutMs);
         const onAbort = () => controller.abort();
@@ -634,14 +803,68 @@ export class ModelGateway {
             }),
             signal: controller.signal,
           });
+          const rawHeaders: Record<string, string> = {};
+          res.headers.forEach((v, k) => {
+            rawHeaders[k.toLowerCase()] = v;
+          });
+          this.deps.limitTracker?.onProviderHeaders(key.id, provider.id, model.model, rawHeaders);
           if (!res.ok) {
+            this.deps.limitTracker?.onRequestFailed({
+              reservationId: resId,
+              keyId: key.id,
+              providerId: provider.id,
+              model: model.model,
+              reachedProvider: true,
+              estimatedTokensIn: estIn,
+              errorMessage: `HTTP ${res.status}`,
+              kind: 'completion',
+            });
             return null;
           }
           const json = (await res.json()) as {
             choices?: Array<{ message?: { content?: string }; text?: string }>;
+            usage?: { prompt_tokens?: number; completion_tokens?: number };
           };
           const text = json.choices?.[0]?.message?.content ?? json.choices?.[0]?.text ?? '';
+          const tokIn = json.usage?.prompt_tokens ?? estIn;
+          const tokOut = json.usage?.completion_tokens ?? Math.ceil(text.length / 4);
+          const isEst = json.usage?.prompt_tokens === undefined;
+          this.deps.limitTracker?.onRequestFinished({
+            reservationId: resId,
+            keyId: key.id,
+            providerId: provider.id,
+            model: model.model,
+            tokensIn: tokIn,
+            tokensOut: tokOut,
+            estimated: isEst,
+            estimatedTokensIn: estIn,
+            kind: 'completion',
+          });
+          this.deps.recordUsage({
+            keyId: key.id,
+            providerId: provider.id,
+            model: model.model,
+            inputTokens: tokIn,
+            outputTokens: tokOut,
+            attempt: 1,
+            outcome: 'ok',
+            latencyMs: Math.max(0, this.now() - startedAt),
+            tokensEstimated: isEst,
+            requestKind: 'completion',
+          });
           return text ? { text, model: model.model, provider: provider.id } : null;
+        } catch (err) {
+          this.deps.limitTracker?.onRequestFailed({
+            reservationId: resId,
+            keyId: key.id,
+            providerId: provider.id,
+            model: model.model,
+            reachedProvider: false,
+            estimatedTokensIn: estIn,
+            errorMessage: err instanceof Error ? err.message : String(err),
+            kind: 'completion',
+          });
+          return null;
         } finally {
           clearTimeout(timer);
           options.signal?.removeEventListener('abort', onAbort);
@@ -729,6 +952,8 @@ export class ModelGateway {
     const now = this.now();
     const usageToday = this.getUsageTodayMap(now);
     const preferredSpec = options.model ?? this.priorityModels[options.task];
+    const freeOnly = this.deps.getFreeModelsOnly?.() ?? false;
+    const estTokens = options.needs?.contextTokens ?? 1;
     const allModels = this.catalog.list();
     const allKeys = this.deps.listKeys().filter((k) => k.enabled && k.purposes.includes('chat'));
 
@@ -744,6 +969,14 @@ export class ModelGateway {
       for (const model of allModels) {
         if (model.provider !== provider.id || !model.purposes.includes('chat')) {
           continue;
+        }
+        if (freeOnly) {
+          const isFree = this.deps.limitTracker?.isModelFree
+            ? this.deps.limitTracker.isModelFree(provider.id, model.model)
+            : model.model.endsWith(':free') || provider.id.toLowerCase() === 'groq';
+          if (!isFree) {
+            continue;
+          }
         }
         if (!meetsTaskQuality(model.quality, options.task)) {
           continue;
@@ -764,14 +997,26 @@ export class ModelGateway {
           continue;
         }
 
+        const ranked = this.deps.limitTracker?.rankCandidate(key.id, model.model, estTokens);
+        if (ranked?.skip) {
+          continue;
+        }
+
         const remaining = this.computeRemaining(key, model, usageToday.get(key.id));
         raw.push({
           key,
           provider,
           model,
-          remainingRequests: remaining.requests,
-          remainingTokens: remaining.tokens,
-          limitSource: remaining.source,
+          remainingRequests: ranked ? ranked.effectiveRequests : remaining.requests,
+          remainingTokens: ranked ? ranked.effectiveTokens : remaining.tokens,
+          limitSource: ranked
+            ? ranked.isProviderReported
+              ? 'reported'
+              : ranked.effectiveRequests !== null || ranked.effectiveTokens !== null
+                ? 'estimated'
+                : 'unknown'
+            : remaining.source,
+          groupKey: ranked?.groupKey ?? `key:${key.id}`,
         });
       }
     }
@@ -929,6 +1174,8 @@ export class ModelGateway {
     attempt: number,
     outcome: string,
     startedAt: number,
+    tokensEstimated = false,
+    requestKind: 'chat' | 'completion' | 'test' = 'chat',
   ): void {
     try {
       this.deps.recordUsage({
@@ -940,6 +1187,8 @@ export class ModelGateway {
         attempt,
         outcome,
         latencyMs: Math.max(0, this.now() - startedAt),
+        tokensEstimated,
+        requestKind,
       });
     } catch {
       // Usage logging failures must never break model streaming.

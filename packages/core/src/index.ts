@@ -8,6 +8,8 @@ export * from './services/system.js';
 export * from './services/persistence.js';
 export * from './services/vault.js';
 export * from './services/gateway.js';
+export * from './keys/index.js';
+export * from './services/keys.js';
 export * from './services/chat.js';
 export * from './vault/cipher.js';
 export * from './vault/password-cipher.js';
