@@ -8,12 +8,38 @@ export type FakeProviderMode =
       model?: string;
       inputTokens?: number;
       outputTokens?: number;
+      responseHeaders?: Record<string, string>;
+      omitUsage?: boolean;
     }
-  | { kind: 'rate_limit_429'; retryAfterSeconds?: number; message?: string }
+  | {
+      kind: 'rate_limit_429';
+      retryAfterSeconds?: number;
+      message?: string;
+      responseHeaders?: Record<string, string>;
+      bodyHeaders?: Record<string, string>;
+    }
   | { kind: 'silent' }
   | { kind: 'cut_mid_stream'; partialText?: string }
   | { kind: 'broken_tool_call'; name?: string; badArguments?: string }
   | { kind: 'bad_key_401'; message?: string };
+
+export interface FakeKeyEndpointData {
+  label?: string;
+  usage?: number;
+  usage_daily?: number;
+  limit?: number | null;
+  limit_remaining?: number | null;
+  limit_reset?: string | null;
+  is_free_tier?: boolean;
+  creator_user_id?: string;
+  owner?: string;
+  free_model_daily_requests?: { limit: number; remaining: number; used?: number };
+}
+
+export interface FakeModelEntry {
+  id: string;
+  pricing?: { prompt: string; completion: string };
+}
 
 export interface RecordedRequest {
   method: string;
@@ -28,6 +54,8 @@ export interface FakeProviderServer {
   readonly requests: RecordedRequest[];
   setMode(mode: FakeProviderMode): void;
   queueModes(...modes: FakeProviderMode[]): void;
+  setKeyEndpoint(data: FakeKeyEndpointData | ((authHeader: string) => FakeKeyEndpointData)): void;
+  setModels(models: FakeModelEntry[]): void;
   clearRequests(): void;
   close(): Promise<void>;
 }
@@ -58,6 +86,7 @@ function handleMode(
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache',
         Connection: 'keep-alive',
+        ...(mode.responseHeaders ?? {}),
       });
       for (const content of chunks) {
         writeSse(res, {
@@ -72,11 +101,15 @@ function handleMode(
         object: 'chat.completion.chunk',
         model,
         choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-        usage: {
-          prompt_tokens: mode.inputTokens ?? 10,
-          completion_tokens: mode.outputTokens ?? chunks.length,
-          total_tokens: (mode.inputTokens ?? 10) + (mode.outputTokens ?? chunks.length),
-        },
+        ...(mode.omitUsage
+          ? {}
+          : {
+              usage: {
+                prompt_tokens: mode.inputTokens ?? 10,
+                completion_tokens: mode.outputTokens ?? chunks.length,
+                total_tokens: (mode.inputTokens ?? 10) + (mode.outputTokens ?? chunks.length),
+              },
+            }),
       });
       res.write('data: [DONE]\n\n');
       res.end();
@@ -84,17 +117,21 @@ function handleMode(
     }
 
     case 'rate_limit_429': {
-      const retryAfter = mode.retryAfterSeconds ?? 2;
-      res.writeHead(429, {
+      const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        'Retry-After': String(retryAfter),
-      });
+        ...(mode.responseHeaders ?? {}),
+      };
+      if (mode.retryAfterSeconds !== undefined) {
+        headers['Retry-After'] = String(mode.retryAfterSeconds);
+      }
+      res.writeHead(429, headers);
       res.end(
         JSON.stringify({
           error: {
             message: mode.message ?? 'Rate limit exceeded',
             type: 'rate_limit_error',
             code: 'rate_limit_exceeded',
+            ...(mode.bodyHeaders ? { metadata: { headers: mode.bodyHeaders } } : {}),
           },
         }),
       );
@@ -191,6 +228,17 @@ export async function startFakeProvider(
   initialMode: FakeProviderMode = { kind: 'ok' },
 ): Promise<FakeProviderServer> {
   let defaultMode: FakeProviderMode = initialMode;
+  let keyEndpoint: FakeKeyEndpointData | ((authHeader: string) => FakeKeyEndpointData) = {
+    usage: 0,
+    usage_daily: 0,
+    limit: 10,
+    limit_remaining: 10,
+    is_free_tier: true,
+  };
+  let modelsList: FakeModelEntry[] = [
+    { id: 'fake-model:free', pricing: { prompt: '0', completion: '0' } },
+    { id: 'fake-paid', pricing: { prompt: '0.001', completion: '0.002' } },
+  ];
   const modeQueue: FakeProviderMode[] = [];
   const requests: RecordedRequest[] = [];
   const sockets = new Set<import('node:net').Socket>();
@@ -203,6 +251,20 @@ export async function startFakeProvider(
       headers: req.headers,
       body,
     });
+
+    if (req.method === 'GET' && req.url === '/v1/key') {
+      const auth = String(req.headers.authorization ?? '');
+      const data = typeof keyEndpoint === 'function' ? keyEndpoint(auth) : keyEndpoint;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data }));
+      return;
+    }
+
+    if (req.method === 'GET' && req.url === '/v1/models') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data: modelsList }));
+      return;
+    }
 
     if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -239,6 +301,14 @@ export async function startFakeProvider(
     },
     queueModes(...modes: FakeProviderMode[]): void {
       modeQueue.push(...modes);
+    },
+    setKeyEndpoint(
+      data: FakeKeyEndpointData | ((authHeader: string) => FakeKeyEndpointData),
+    ): void {
+      keyEndpoint = data;
+    },
+    setModels(models: FakeModelEntry[]): void {
+      modelsList = models;
     },
     clearRequests(): void {
       requests.length = 0;

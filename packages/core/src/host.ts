@@ -41,7 +41,9 @@ import type { Service } from './service.js';
 import { ProjectConfigLoader, ScopeResolver, ScopeRulesRepo } from './scopes/index.js';
 import { ChatService } from './services/chat.js';
 import { EnvService } from './services/env.js';
+import { KeyGroupsRepo, LimitReportsRepo, LimitTracker } from './keys/index.js';
 import { GatewayService, loadGatewayRuntimeConfig } from './services/gateway.js';
+import { KEYS_SETTINGS_FREE_ONLY, KeysService } from './services/keys.js';
 import { McpService } from './services/mcp.js';
 import { PluginsService } from './services/plugins.js';
 import { ProjectsReadService } from './services/projects-read.js';
@@ -108,6 +110,7 @@ export class CoreHost {
   readonly persistenceService: PersistenceService;
   readonly vaultService: VaultService;
   readonly gatewayService: GatewayService;
+  readonly keysService: KeysService;
   readonly chatService: ChatService;
   readonly permissionsService: PermissionsService;
   readonly envService: EnvService;
@@ -120,6 +123,7 @@ export class CoreHost {
 
   private logger: Logger;
   private database: OpenedDatabase | null = null;
+  private limitTracker: LimitTracker | null = null;
   private contextEngine: ContextEngine | null = null;
   private permissionGuard: PermissionGuard | null = null;
   private envManager: EnvManager | null = null;
@@ -164,6 +168,8 @@ export class CoreHost {
     this.registerService(this.vaultService);
     this.gatewayService = new GatewayService();
     this.registerService(this.gatewayService);
+    this.keysService = new KeysService();
+    this.registerService(this.keysService);
     this.chatService = new ChatService();
     this.registerService(this.chatService);
     this.permissionsService = new PermissionsService();
@@ -222,6 +228,10 @@ export class CoreHost {
 
   getAgentRuntime(): AgentRuntime | null {
     return this.agentRuntime;
+  }
+
+  getLimitTracker(): LimitTracker | null {
+    return this.limitTracker;
   }
 
   createThreadSource(threadId: string): ThreadConversationSource {
@@ -303,6 +313,40 @@ export class CoreHost {
             safeStorageCipher: control ? new ControlChannelCipher(control) : null,
           });
           this.vaultService.attach(vaultStore);
+          const groupsRepo = new KeyGroupsRepo(opened.db);
+          const reportsRepo = new LimitReportsRepo(opened.db);
+          const getFreeModelsOnly = () => settingsRepo.get(KEYS_SETTINGS_FREE_ONLY) === true;
+          let gatewayRef: ModelGateway | null = null;
+          const limitTracker = new LimitTracker({
+            db: opened.db,
+            groups: groupsRepo,
+            reports: reportsRepo,
+            bus: this.bus,
+            listProviders: () =>
+              this.gatewayService.resolveAllProviders().map((p) => ({
+                id: p.id,
+                name: p.name,
+                baseUrl: p.baseUrl,
+                source: p.source === 'builtin' ? 'builtin' : 'custom',
+              })),
+            listKeys: () =>
+              keysRepo.list().map((k) => ({
+                id: k.id,
+                providerId: k.providerId,
+                label: k.label,
+                last4: k.last4,
+                enabled: k.enabled,
+                sortOrder: k.sortOrder,
+                createdAt: k.createdAt,
+                groupId: k.groupId,
+                tier: k.tier,
+                limitOverrides: k.limitOverrides,
+              })),
+            getCatalog: () => gatewayRef?.catalog.list() ?? [],
+            getFreeModelsOnly,
+          });
+          limitTracker.rebuildFromDatabase();
+          this.limitTracker = limitTracker;
           const gateway = new ModelGateway({
             allowLoopbackForTests: this.allowLoopbackProvidersForTests,
             ...savedGatewayConfig,
@@ -323,12 +367,37 @@ export class CoreHost {
               usageRepo.record(entry);
             },
             getUsageSince: (sinceIso) => usageRepo.summarizeByKeySince(sinceIso),
+            getFreeModelsOnly,
+            limitTracker: {
+              onRequestStarted: (input) => limitTracker.requestStarted(input),
+              onRequestFinished: (input) => limitTracker.requestFinished(input),
+              onRequestFailed: (input) => limitTracker.requestFailed(input),
+              onRateLimited: (input) => limitTracker.rateLimited(input),
+              onProviderHeaders: (keyId, providerId, model, headers) => {
+                limitTracker.providerHeaders(keyId, providerId, model, headers);
+              },
+              rankCandidate: (keyId, model, estimatedTokensIn) =>
+                limitTracker.rankCandidate(keyId, model, estimatedTokensIn),
+              getTokenCalibrationRatio: (model) => limitTracker.getTokenCalibrationRatio(model),
+              isModelFree: (providerId, modelId) => limitTracker.isModelFree(providerId, modelId),
+            },
           });
+          gatewayRef = gateway;
           this.gatewayService.attach({
             gateway,
             providersRepo,
             settingsRepo,
             vaultStore,
+            redactor: this.redactor,
+            allowLoopbackForTests: this.allowLoopbackProvidersForTests,
+          });
+          this.keysService.attach({
+            tracker: limitTracker,
+            keysRepo,
+            groupsRepo,
+            settingsRepo,
+            vaultStore,
+            resolveProvider: (id) => this.gatewayService.resolveProvider(id),
             redactor: this.redactor,
             allowLoopbackForTests: this.allowLoopbackProvidersForTests,
           });

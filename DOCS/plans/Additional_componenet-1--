@@ -1,0 +1,333 @@
+# Additional Component 1: Keys and API Details
+
+Draft for review · 28 December 2026
+
+## 1. What this adds
+
+A new page in Settings called **Keys and API details**. It shows every provider, every key under it, and how much each key can still do. It has three levels, so the user sees the summary first and opens only what they need:
+
+1. **Provider list** (before clicking): for each provider, how many keys are active and how much limit is left.
+2. **Provider open**: its keys, with source, status and what is left on each.
+3. **Key open**: limits and what is left, live traffic, and the models on that key, including how many are free and their names.
+
+Behind the page sits a new counting engine, the **LimitTracker**. Providers report limits in very different ways (some by tokens, some only by requests, some not at all), so Athang counts what goes out and what comes back on every key, and corrects its own count whenever a provider reports real numbers.
+
+## 2. Where it fits
+
+| Existing piece | What changes |
+| --- | --- |
+| M23-A Keys screen (WP-06) | This page replaces its plain key table. Adding a key stays here |
+| M4 Key vault and `provider_keys` | Gets a few extra non-secret fields (see section 6) |
+| M5 Gateway | Adapters hand response headers to the tracker. `gateway.status()` and the router read from it |
+| M3 `usage` table | Gets separate sent and received token counts |
+| M23-C Usage screen (WP-30) | Mostly absorbed by this page. It shrinks to a link and export |
+| M17 Manager estimate, M7 Autocomplete | Read remaining capacity from the tracker |
+
+This component adds **no new way to see a saved key**. A key is still shown only as its last 4 characters.
+
+## 3. What the user sees
+
+The screen follows the plain black-and-white rule: standard tables and buttons, status in words, no colors needed to understand it.
+
+### 3.1 Level 1: provider list
+
+```
+KEYS AND API DETAILS                              [Refresh all] [Add key]
+Active keys: 5 of 7    Providers: 3    Requests in the last hour: 42
+
+     Provider     Source     Keys active   Left now (tightest limit)           Status
+  >  Groq         built in   2 of 2        14,370 requests today               ready
+  >  OpenRouter   built in   2 of 3        38 of 50 free requests today        1 key cooling
+  >  Gemini       built in   1 of 2        No limit known (used today: 31)     ready
+  >  MyHost       custom     1 of 1        No limit known (used today: 4)      ready
+```
+
+- **Keys active** counts keys that are switched on, have no auth problem and are not cooling down.
+- **Left now** shows the single tightest known limit across the provider’s keys (see 5.8). If no limit is known it says so and shows today’s usage instead.
+- Clicking a row opens level 2.
+
+### 3.2 Level 2: one provider open
+
+```
+v Groq (built in)   Terms: <link>   Limits are shared by every key from the same organization
+   Order  Label     Key     Added    Status   Left now            Numbers from
+   1      personal  ..a1b2  12 Dec   ready    14,370 req today    provider, 2 min ago
+   2      work      ..9f3c  20 Dec   ready    14,370 req today    provider, 40 s ago
+   (same group: these two keys share one limit)
+```
+
+Each row shows: order, label, last 4 characters, date added, status, what is left, and where the numbers come from. Buttons per row: Open, Test, Refresh, On or Off, Move up, Move down, Delete.
+
+**Source** means two things and the page shows both: where the key belongs (the provider, built in or custom, with its address and terms link) and where the numbers come from (section 3.4).
+
+### 3.3 Level 3: one key open
+
+```
+Groq · personal · ..a1b2                      [Test] [Refresh] [Off] [Delete]
+Status: ready        Added: 12 Dec 2026       Last used: 3 min ago     Last error: none
+Account group: Group 1 (shared with "work")  [Change]
+
+RIGHT NOW
+  Requests running: 0
+
+LIMITS AND WHAT IS LEFT (tightest first)
+  What                Limit    Used    Left     Resets in    Numbers from
+  Requests per day    14,400   30      14,370   2 h 59 min   provider
+  Tokens per minute   18,000   3       17,997   7 s          provider
+
+TRAFFIC COUNTED BY ATHANG
+                     Requests   Sent (tokens)   Received (tokens)
+  Last hour          6          8,200           3,100
+  Today              30         41,200          18,900
+  Last 24 h by hour  (a plain table, one row per hour)
+
+MODELS ON THIS KEY: 14 available, 6 free
+  Model              Free   Context   Req/min left   Tokens/min left   Tokens/day left   Today sent / received
+  model-a            yes    128k      28             17,997            no limit known    1.2k / 0.6k
+  model-b            no     32k       ...
+```
+
+If a provider has **no token limit**, the “Tokens left” cells say “no limit known” and the page still shows tokens sent and received, so the user can see the flow of traffic. If a provider has **no limit of any kind that we can find**, the page says “No limit known” and shows usage only.
+
+### 3.4 What “Numbers from” can say
+
+| Label | Meaning | Trust |
+| --- | --- | --- |
+| **Provider, live** | Read from the response headers of the last call | Highest |
+| **Provider, checked N min ago** | Read from a provider key endpoint | High, ages with time |
+| **Counted by Athang** | Our own tally, since the last provider reading | Medium. Can drift |
+| **Set by you** | A limit you typed in because the provider does not publish it | As good as your entry |
+| **Unknown** | No limit known | Usage shown only |
+
+### 3.5 Status words
+
+`ready`, `cooling (until 14:05)`, `limit reached (resets 00:00 UTC)`, `auth problem`, `off`, `needs re-entry`, `unknown limits`. Color is never the only signal.
+
+## 4. What each provider really tells us
+
+Checked against the providers’ own documentation on 28 December 2026. Provider rules change often, so the AI that builds this must **re-check each row** before coding.
+
+| Provider | What is reported | Limit measured in | Who shares a limit | Resets |
+| --- | --- | --- | --- | --- |
+| **Groq** | Headers on every response. [Details](https://console.groq.com/docs/rate-limits) | Requests per minute and day, tokens per minute and day (and some audio and input or output token limits) | The **organization**, not the key | Header gives the time left |
+| **OpenRouter** | A key endpoint (`GET /api/v1/key`) gives per-key credit left and a free-model daily request counter. Limits for free models appear in headers of error responses. [Details](https://openrouter.ai/docs/api-reference/limits.md) | Free models: requests per minute and day. Paid use: money (credits) | The **account**. More keys do not add capacity | The free daily counter resets at UTC midnight |
+| **Gemini** | Limits are viewable in AI Studio. The documentation we checked describes no header or endpoint that reports what is left. [Details](https://ai.google.dev/gemini-api/docs/rate-limits) | Requests per minute and day, input tokens per minute, and some per-day token limits, differing by model and usage tier | The **project**, not the key | Daily request quota resets at midnight Pacific time |
+| **Others and custom** | Unknown. Athang looks for common header styles (see 5.5) | Unknown | Unknown | Unknown |
+
+Important details:
+
+- **Groq’s header names do not mean what they mean elsewhere.** Its `limit` and `remaining` request headers always refer to requests **per day**, and its token headers always refer to tokens **per minute**. The Groq adapter must read them this way, not as generic per-minute limits.
+- **OpenRouter** counts a request to a free model against the daily counter even when it fails. Its per-key credit limit (`limit`, `limit_remaining`, `limit_reset`) is about money, not request counts. Free-model counters belong to the account, so two keys of one account share them. The key endpoint also returns a value that identifies the account owner, which helps detect shared keys (5.7).
+- **Gemini** has no remaining-quota feed in what we read, so for Gemini the page depends on Athang’s own counting plus the limits you can copy from AI Studio. This is the main reason for the counting engine below.
+
+## 5. The live counting engine (LimitTracker)
+
+One service in Core that knows, for every key and model, how much has been used and how much is left. It is fed by every request the gateway makes.
+
+### 5.1 Words used
+
+| Word | Meaning |
+| --- | --- |
+| **Dimension** | What is counted: requests, tokens sent, tokens received, or money (USD) |
+| **Window** | The period: per minute, per hour, per day, per month |
+| **Scope** | Who shares the count: one key, a group of keys, one model, a whole provider account |
+| **Bucket** | One counter: a dimension, a window and a scope |
+| **Group** | Keys of one provider that share one limit (same organization, account or project) |
+| **Sent** | Tokens Athang sends to the provider (the prompt) |
+| **Received** | Tokens that come back (the reply) |
+
+### 5.2 What a bucket holds
+
+`scope` (key or group, and model or all models), `dimension`, `window`, `windowKind` (rolling or fixed), `resetRule`, `limit` (a number, or empty if unknown), `used`, `remaining`, `resetsAt`, `source` (see 3.4), `readAt`, and `drift` (how far our count was from the last provider reading).
+
+### 5.3 Events the gateway sends to the tracker
+
+| Event | When | What the tracker does |
+| --- | --- | --- |
+| `requestStarted` | Just before a call | Adds 1 to “requests running”. Reserves one request and the **estimated sent tokens** in every bucket that applies, so parallel calls cannot overspend |
+| `requestFinished` | A reply ends | Swaps the reservation for the **real** sent and received tokens from the provider’s usage block. If none is given, uses estimates and marks them with `~` |
+| `requestFailed` | An error, timeout or cut reply | Counts one request if the call reached the provider, with estimated tokens. If it never left the computer, nothing is counted |
+| `rateLimited` | A 429 or similar | Sets the named bucket to empty until the time the provider gives. If the answer does not say which limit, the key and model are marked cooling |
+| `providerReport` | Headers or a key endpoint answer arrive | Reconciles the buckets (5.5) |
+
+A cancelled stream counts one request and the tokens received so far (estimated). Every retry is counted as its own request, because the provider counts it. Autocomplete requests are counted too, and shown separately from chat.
+
+### 5.4 Windows and reset times
+
+- **Rolling windows** (“the last 60 seconds”): keep counts per second for the last minute, and per minute for the last day. This is small and exact.
+- **Fixed resets** (“until midnight”): count from the last reset moment. Use real time zones, not “24 hours from now”. OpenRouter’s free daily counter resets at **UTC midnight**. Gemini’s daily request quota resets at **midnight Pacific time**, which moves with daylight saving.
+- **Provider-timed resets**: when a header says “resets in 2 m 59 s”, store `resetsAt` as now plus that time. After that moment the count restarts at zero until the next report.
+- **After a restart:** rebuild the counts from the `usage` table rows inside the current window, then apply the newest saved provider reading if it is still inside its window.
+- **Clock jumps** of more than a minute: discard short-window counts and wait for the next provider reading.
+
+### 5.5 Reading what providers report
+
+Each adapter has a **limit profile** that says which headers or endpoints to read and what they mean.
+
+| Profile | Reads | Notes |
+| --- | --- | --- |
+| **Groq** | Limit, remaining and reset values for requests (per **day**) and tokens (per **minute**); `retry-after` on 429 | Applies to the organization. Header meanings are special, see section 4 |
+| **OpenAI-style** (generic) | `x-ratelimit-limit-requests`, `-remaining-requests`, `-reset-requests`, and the same three for tokens | The window is **inferred** from the reset time (about a minute or less means per minute, hours means per day) and shown as “inferred” |
+| **Anthropic-style** | `anthropic-ratelimit-requests-remaining`, `anthropic-ratelimit-tokens-remaining` and their reset times as full timestamps |  |
+| **OpenRouter** | The key endpoint: per-key credit `limit`, `limit_remaining`, `limit_reset`; `usage`, `usage_daily`; `is_free_tier`; `free_model_daily_requests` (`limit`, `remaining`, `used`). Free models also have a platform limit of 20 requests per minute, counted locally | Account owner value used for grouping |
+| **Gemini** | Nothing readable in the documentation we checked | Limits come from the catalog and from you; counting is local; reset is Pacific midnight |
+| **Custom** | Tries the generic styles above; otherwise counting only | You can type limits in (5.6) |
+
+Values come as plain numbers, durations such as `7.66s` or `2m59.56s` or `6m0s`, or full timestamps, and the parser handles all three.
+
+**Rules for asking providers:**
+
+- Never send an extra “probe” request just to read headers. Every normal response already carries them where they exist.
+- The **Test** button sends one tiny request, and only when pressed.
+- OpenRouter’s key endpoint is read when the page opens, on Refresh, and about every 5 minutes while the page is open and the key is in use.
+- A provider reading always **replaces** our estimate for that bucket. The difference is stored as `drift` and shown in the details if it is large.
+
+### 5.6 Limits you can type in
+
+Catalog defaults can be wrong, because limits depend on the plan or tier (Gemini changes tier automatically as spending grows). So each key has **Edit limits**: choose a model or all models, a dimension, a window and a number. These are labelled “Set by you” and are used only when no provider reading is available.
+
+### 5.7 Shared limits and groups
+
+Several keys can share one limit: Groq limits apply to the organization, OpenRouter free-model counters to the account, and Gemini limits to the project. Counting each key separately would overstate what is available.
+
+- Usage is counted **once per group**, and every key in the group shows the same limits.
+- **Auto-detect:** after a call on key A, if key B’s next reported remaining count has dropped by about the same amount, they probably share a limit. For OpenRouter, the key endpoint’s account owner value groups keys directly.
+- Detected groups are **proposed** to the user, who confirms or declines. The user can also set a group by hand (“Same account as...”).
+- Gemini gives no readings, so the page asks: “Are these keys from the same Google project?” and explains that they then share one limit.
+- When ranking keys, the router counts a group’s capacity once.
+
+### 5.8 What “Left now” shows
+
+For one key, the number shown is the **tightest limit of the model the router would use next** on that provider. It is the smallest value among all buckets that apply: the model’s per-minute and per-day buckets plus any provider-wide or account-wide ones. The label names the model, for example “model-a: 14,370 requests today”.
+
+At provider level (level 1), capacities are added up across **groups**, not keys, so a shared limit is never counted twice. If any part of the sum is only estimated, it starts with `~`. If a limit is reached it says “limit reached, resets in ...”. If nothing is known it says “No limit known” and shows today’s usage.
+
+### 5.9 How the router uses it
+
+This implements the ranking rule already in M5 (remaining requests first, then remaining tokens), now with defined numbers.
+
+- **Effective requests now** = the smallest remaining value across all request buckets that apply. **Effective tokens now** = the smallest across all token buckets.
+- Rank candidates by effective requests, then by effective tokens, highest first. Keys with unknown limits go last.
+- Skip a key whose effective requests are 0, or whose effective tokens are below the estimated size of this request. Do not send to a key already known to be empty, because a refused request may still count.
+- Estimated numbers are treated as 90% of their value. When two candidates tie, prefer the one with provider-reported numbers.
+- Requests already running reserve capacity (5.3).
+
+## 6. Data and interfaces
+
+### 6.1 Database
+
+| Change | Detail |
+| --- | --- |
+| `usage` | Replace `tokens` with `tokens_in` and `tokens_out`. Add `tokens_estimated` (yes or no) and `request_kind` (chat, completion or test) |
+| `provider_keys` | Add `added_at`, `group_id`, `tier` (free, paid or unknown, set by the user), `limit_overrides` (JSON) |
+| `key_groups` (new) | `id`, `provider`, `label`, `origin` (auto or manual) |
+| `limit_reports` (new) | Latest provider reading per key or group, model, dimension and window: `limit`, `remaining`, `resets_at`, `source`, `read_at` |
+
+The model catalog gets: `access` (free, paid, mixed or unknown), a `scope` on each limit (model, provider or account), `resetRule` (header, UTC midnight, Pacific midnight, rolling), `countsFailed` (whether failed requests count against the quota; default yes) and `limitProfile` (which profile in 5.5).
+
+### 6.2 Methods and stream
+
+New namespace **`keys`**, owned by this component. The secrets stay in `vault`.
+
+| Method | Returns or does |
+| --- | --- |
+| `keys.overview()` | Level 1 data: providers, keys active, left now, status |
+| `keys.details({keyId})` | Level 3 data: buckets, traffic, models |
+| `keys.refresh({keyId?})` | Reads provider endpoints where they exist |
+| `keys.setLimits(...)`, `keys.setGroup(...)`, `keys.setTier(...)` | Your manual settings |
+| `keys.refreshModels({providerId})` | Reloads the provider’s model list (see 7) |
+
+Stream **`keys`**: `bucket` (changed counters), `inflight`, `status`. Updates are throttled to one per second per key. `gateway.status()` stays as a thin wrapper over the tracker so earlier code keeps working (F-09).
+
+## 7. Free models: how the list is made
+
+- The catalog says whether each model is `free`, `paid` or `unknown`. Examples of what “free” means: on OpenRouter, models with the `:free` suffix; on Groq, models allowed on the free plan; on Gemini, models available on the free tier. For custom providers, the user marks them.
+- **Refresh models** reads the provider’s own model list when it has one (OpenAI-compatible providers do) and merges it with the catalog. New models appear as `unknown` until classified. OpenRouter’s list includes prices, so zero-priced models can be classified as free automatically. Re-check this when building.
+- Level 3 shows “N available, M free” and names every model with its own limits and what is left.
+- Optional **Use free models only** switch (see section 11). When on, the router ignores models that are not free.
+
+## 8. Accuracy limits and edge cases
+
+The page must be honest about what it cannot know.
+
+| Situation | What happens |
+| --- | --- |
+| The same key is used in another app | Our count is too low. The next provider reading fixes it. Where there are no readings the number shows `~` |
+| Two keys secretly share a limit | The page may overstate capacity until detection or a 429 shows it |
+| A provider changes its limits | Headers win at once. Catalog values are fixed in the next catalog update |
+| Failed requests may or may not count against a quota | Counted by default, per the `countsFailed` flag |
+| Token counts differ between our estimate and the provider’s | Estimates are marked `~` and corrected by the real number when it arrives. The ratio between real and estimated is tracked per model to improve later estimates |
+| Reset times in different zones | Computed in the right zone, shown in the user’s local time with the zone named |
+| Limits tied to spending or tier (Gemini) | The user can set the tier. Counting continues either way |
+| A provider limits **requests only** | Tokens are still counted and shown as traffic, with “no token limit known” |
+| A provider limits concurrent requests | Supported as a bucket when known. Otherwise ignored |
+| A brand new key | “No traffic yet”. Limits come from the catalog until the first reply |
+
+Nothing the tracker holds contains prompts or replies, only counts. Nothing is sent anywhere except the provider’s own endpoints, using that provider’s own key.
+
+## 9. Changes needed in other modules
+
+| Module | Change |
+| --- | --- |
+| M3 | Migration for the table changes in 6.1 |
+| M4 | `provider_keys` gets `added_at`, `group_id`, `tier`, `limit_overrides` |
+| M5 | Adapters pass response headers to the tracker. Limit profiles. Router ranking as in 5.9. `gateway.status()` becomes a wrapper. Catalog fields from 6.1 |
+| M23 | The WP-06 Keys table is replaced by this page. The WP-30 Usage screen shrinks to a link and an export |
+| M17 | The cost estimate reads remaining capacity from the tracker |
+| M7 | Completion requests carry `request_kind` completion |
+| Consolidation tab | F-09 and F-35 are extended by this component. Add namespace `keys` (5.3 list) and stream `keys` (5.4 list) |
+| Master plan | New work package **AC-1** (section 10) |
+
+## 10. Build plan
+
+**Where in the order:** right after WP-08 (first chat), before Phase 4. Chat then gives real traffic to count, and the router can already use the numbers. If WP-06 is still being built, finish it as planned. This component upgrades its table afterwards.
+
+**Depends on:** WP-05, WP-06, WP-08.
+
+### Checkpoint A: the engine (Core)
+
+1. Migration for section 6.1. Rebuild counts from `usage` at startup.
+2. `LimitTracker` with buckets, rolling and fixed windows, time-zone-aware reset rules, reservations and the five events.
+3. Limit profiles: Groq, OpenAI-style, Anthropic-style, OpenRouter (key endpoint), Gemini (local), Custom. Header parser for numbers, durations and timestamps.
+4. Adapter changes: return response headers and the usage block; request usage in streamed replies where the provider supports it.
+5. Reconciliation, drift, and per-model token calibration.
+6. Groups: auto-detection, manual groups, confirm prompts.
+7. Router ranking and skip rules from 5.9. `gateway.status()` as a wrapper.
+8. Methods and stream from 6.2, with throttling.
+
+### Checkpoint B: the page
+
+9. The three levels from section 3, in plain black and white.
+10. Edit limits, tier, group and Refresh models dialogs.
+11. Warnings and notes: shared limits, estimated numbers, second key for one provider.
+12. Live updating of numbers from the `keys` stream.
+
+### Tests
+
+- The fake provider server gains modes: Groq-style headers, OpenAI-style headers, no headers, a mock OpenRouter key endpoint, and 429 with and without a stated limit.
+- Sliding windows give exact counts. Fixed resets happen at UTC midnight and at Pacific midnight, including a daylight saving change.
+- A provider reading overrides our estimate and stores the drift.
+- Two keys that share a limit are detected and counted once.
+- Restart rebuilds the same numbers from the `usage` table.
+- Streaming, cancel and retries are counted as defined in 5.3.
+- A key with no known limit still shows traffic.
+- The router skips empty keys and ranks as in 5.9.
+- The screen never receives a full key.
+
+### Definition of done
+
+- [ ] Both checkpoints are reported and approved.
+- [ ] Every test above passes.
+- [ ] Level 1 shows keys active and what is left without opening anything.
+- [ ] A provider with only request limits works, and tokens are still shown as traffic.
+- [ ] Numbers on the page match the provider’s own dashboard within a small margin, checked once by the user with real keys.
+- [ ] Master plan, consolidation tab and affected module tabs are updated.
+
+## 11. Decisions for you
+
+2. Replace the WP-06 key table with this page (proposed), or keep both?
+3. Allow typed-in limits for providers that publish none (proposed: yes)?
+4. Read OpenRouter’s key endpoint every 5 minutes while the page is open (proposed: yes)?
+5. Add a global **Use free models only** switch, off by default (proposed: yes)?
+6. History in version 1: a plain table by hour for the last 24 hours (proposed), with charts later?
+7. When Athang detects two keys sharing a limit, ask you to confirm (proposed), or group them silently?

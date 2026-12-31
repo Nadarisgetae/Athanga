@@ -414,6 +414,8 @@ export class MessagesRepo {
   }
 }
 
+import type { KeyTier, ManualLimitOverride, RequestKind } from '../keys/types.js';
+
 export const providerKeyPurposeSchema = z.enum(['chat', 'completion']);
 export type ProviderKeyPurpose = z.infer<typeof providerKeyPurposeSchema>;
 
@@ -426,6 +428,9 @@ export interface ProviderKeyRecord {
   enabled: boolean;
   sortOrder: number;
   createdAt: string;
+  groupId: string | null;
+  tier: KeyTier;
+  limitOverrides: ManualLimitOverride[];
 }
 
 interface ProviderKeyRow {
@@ -437,6 +442,19 @@ interface ProviderKeyRow {
   enabled: number;
   sort_order: number;
   created_at: string;
+  group_id?: string | null;
+  tier?: KeyTier;
+  limit_overrides_json?: string;
+}
+
+function parseLimitOverrides(raw: string | undefined): ManualLimitOverride[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ManualLimitOverride[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 function mapProviderKey(row: ProviderKeyRow): ProviderKeyRecord {
@@ -449,6 +467,9 @@ function mapProviderKey(row: ProviderKeyRow): ProviderKeyRecord {
     enabled: row.enabled === 1,
     sortOrder: row.sort_order,
     createdAt: row.created_at,
+    groupId: row.group_id ?? null,
+    tier: row.tier ?? 'unknown',
+    limitOverrides: parseLimitOverrides(row.limit_overrides_json),
   };
 }
 
@@ -517,6 +538,9 @@ export class ProviderKeysRepo {
       enabled: true,
       sortOrder,
       createdAt,
+      groupId: null,
+      tier: 'unknown',
+      limitOverrides: [],
     };
   }
 
@@ -555,6 +579,25 @@ export class ProviderKeysRepo {
         }
       }
     });
+  }
+
+  setGroup(id: string, groupId: string | null): boolean {
+    const result = this.db
+      .prepare('UPDATE provider_keys SET group_id = ? WHERE id = ?')
+      .run(groupId, id);
+    return result.changes > 0;
+  }
+
+  setTier(id: string, tier: KeyTier): boolean {
+    const result = this.db.prepare('UPDATE provider_keys SET tier = ? WHERE id = ?').run(tier, id);
+    return result.changes > 0;
+  }
+
+  setLimitOverrides(id: string, overrides: ManualLimitOverride[]): boolean {
+    const result = this.db
+      .prepare('UPDATE provider_keys SET limit_overrides_json = ? WHERE id = ?')
+      .run(JSON.stringify(overrides), id);
+    return result.changes > 0;
   }
 
   clearAll(): void {
@@ -661,6 +704,8 @@ export interface UsageRecord {
   attempt: number;
   outcome: string;
   latencyMs: number;
+  tokensEstimated: boolean;
+  requestKind: RequestKind;
   createdAt: string;
 }
 
@@ -674,6 +719,8 @@ interface UsageRow {
   attempt: number;
   outcome: string;
   latency_ms: number;
+  tokens_estimated?: number;
+  request_kind?: RequestKind;
   created_at: string;
 }
 
@@ -688,6 +735,8 @@ function mapUsage(row: UsageRow): UsageRecord {
     attempt: row.attempt,
     outcome: row.outcome,
     latencyMs: row.latency_ms,
+    tokensEstimated: row.tokens_estimated === 1,
+    requestKind: row.request_kind ?? 'chat',
     createdAt: row.created_at,
   };
 }
@@ -709,13 +758,17 @@ export class UsageRepo {
     attempt: number;
     outcome: string;
     latencyMs: number;
+    tokensEstimated?: boolean | undefined;
+    requestKind?: RequestKind | undefined;
   }): UsageRecord {
     const id = newId();
     const createdAt = nowIso();
+    const tokensEstimated = input.tokensEstimated ? 1 : 0;
+    const requestKind: RequestKind = input.requestKind ?? 'chat';
     this.db
       .prepare(
-        `INSERT INTO usage (id, key_id, provider_id, model, input_tokens, output_tokens, attempt, outcome, latency_ms, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO usage (id, key_id, provider_id, model, input_tokens, output_tokens, attempt, outcome, latency_ms, tokens_estimated, request_kind, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -727,6 +780,8 @@ export class UsageRepo {
         Math.max(1, Math.floor(input.attempt)),
         input.outcome,
         Math.max(0, Math.floor(input.latencyMs)),
+        tokensEstimated,
+        requestKind,
         createdAt,
       );
     return {
@@ -739,6 +794,8 @@ export class UsageRepo {
       attempt: Math.max(1, Math.floor(input.attempt)),
       outcome: input.outcome,
       latencyMs: Math.max(0, Math.floor(input.latencyMs)),
+      tokensEstimated: tokensEstimated === 1,
+      requestKind,
       createdAt,
     };
   }

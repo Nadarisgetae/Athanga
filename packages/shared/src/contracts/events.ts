@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
 /** Static event stream names (CR-004 removes `license`). */
-export const STATIC_STREAM_NAMES = ['system', 'agents', 'approvals', 'mcp', 'plugins'] as const;
+export const STATIC_STREAM_NAMES = [
+  'system',
+  'agents',
+  'approvals',
+  'mcp',
+  'plugins',
+  'keys',
+] as const;
 
 export const STREAM_PREFIXES = ['thread:', 'run:', 'terminal:'] as const;
 

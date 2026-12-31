@@ -160,6 +160,67 @@ export interface UsageEntry {
   attempt: number;
   outcome: string;
   latencyMs: number;
+  tokensEstimated?: boolean | undefined;
+  requestKind?: 'chat' | 'completion' | 'test' | undefined;
+}
+
+export interface LimitTrackerHooks {
+  onRequestStarted(input: {
+    reservationId: string;
+    keyId: string;
+    providerId: string;
+    model: string;
+    estimatedTokensIn: number;
+    kind?: 'chat' | 'completion' | 'test' | undefined;
+  }): void;
+  onRequestFinished(input: {
+    reservationId: string;
+    keyId: string;
+    providerId: string;
+    model: string;
+    tokensIn: number;
+    tokensOut: number;
+    estimated: boolean;
+    estimatedTokensIn?: number | undefined;
+    kind?: 'chat' | 'completion' | 'test' | undefined;
+  }): void;
+  onRequestFailed(input: {
+    reservationId: string;
+    keyId: string;
+    providerId: string;
+    model: string;
+    reachedProvider: boolean;
+    estimatedTokensIn: number;
+    estimatedTokensOut?: number | undefined;
+    errorMessage: string;
+    kind?: 'chat' | 'completion' | 'test' | undefined;
+  }): void;
+  onRateLimited(input: {
+    keyId: string;
+    providerId: string;
+    model: string;
+    retryAfterMs?: number | undefined;
+    reason?: string | undefined;
+  }): void;
+  onProviderHeaders(
+    keyId: string,
+    providerId: string,
+    model: string,
+    headers: Record<string, string>,
+  ): void;
+  rankCandidate(
+    keyId: string,
+    model: string,
+    estimatedTokensIn: number,
+  ): {
+    effectiveRequests: number | null;
+    effectiveTokens: number | null;
+    isProviderReported: boolean;
+    groupKey: string;
+    skip: boolean;
+  };
+  getTokenCalibrationRatio?(model: string): number;
+  isModelFree?(providerId: string, modelId: string): boolean;
 }
 
 export interface GatewayStatusEntry {
@@ -219,6 +280,8 @@ export interface GatewayDependencies {
   recordUsage: (entry: UsageEntry) => void;
   getUsageSince?:
     ((sinceIso: string) => Array<{ keyId: string; requests: number; tokens: number }>) | undefined;
+  limitTracker?: LimitTrackerHooks | undefined;
+  getFreeModelsOnly?: (() => boolean) | undefined;
   priorityModels?: Partial<Record<TaskClass, string>> | undefined;
   allowLoopbackForTests?: boolean | undefined;
   firstByteTimeoutMs?: number | undefined;

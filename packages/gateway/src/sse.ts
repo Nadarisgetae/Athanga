@@ -4,13 +4,20 @@ export class ProviderHttpError extends Error {
   readonly status: number;
   readonly body: string;
   readonly rateLimits: RateLimitHeaders;
+  readonly rawHeaders: Record<string, string>;
 
-  constructor(status: number, body: string, rateLimits: RateLimitHeaders) {
+  constructor(
+    status: number,
+    body: string,
+    rateLimits: RateLimitHeaders,
+    rawHeaders: Record<string, string> = {},
+  ) {
     super(`Provider HTTP ${status}: ${body.slice(0, 300)}`);
     this.name = 'ProviderHttpError';
     this.status = status;
     this.body = body;
     this.rateLimits = rateLimits;
+    this.rawHeaders = rawHeaders;
   }
 }
 
@@ -95,6 +102,7 @@ export interface StreamSseOptions {
   signal?: AbortSignal | undefined;
   fetchImpl?: typeof fetch | undefined;
   onHeaders?: ((rateLimits: RateLimitHeaders) => void) | undefined;
+  onRawHeaders?: ((rawHeaders: Record<string, string>) => void) | undefined;
 }
 
 /**
@@ -157,12 +165,17 @@ export async function* streamSse(
     }
 
     const rateLimits = extractRateLimitHeaders(response.headers);
+    const rawHeaders: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      rawHeaders[key.toLowerCase()] = value;
+    });
     options.onHeaders?.(rateLimits);
+    options.onRawHeaders?.(rawHeaders);
 
     if (!response.ok) {
       clearTimer();
       const body = await response.text().catch(() => '');
-      throw new ProviderHttpError(response.status, body, rateLimits);
+      throw new ProviderHttpError(response.status, body, rateLimits, rawHeaders);
     }
 
     if (!response.body) {
